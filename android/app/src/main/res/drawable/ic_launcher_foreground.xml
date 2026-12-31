@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 差し替え前提の仮アイコン（牌と「中」）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#8F6A24" android:pathData="M39,31 h30 a5,5 0 0 1 5,5 v40 a5,5 0 0 1 -5,5 h-30 a5,5 0 0 1 -5,-5 v-40 a5,5 0 0 1 5,-5 z"/>
+    <path android:fillColor="#F6F0DF" android:pathData="M39,27 h30 a5,5 0 0 1 5,5 v40 a5,5 0 0 1 -5,5 h-30 a5,5 0 0 1 -5,-5 v-40 a5,5 0 0 1 5,-5 z"/>
+    <path android:fillColor="#C23A2B" android:fillType="evenOdd" android:pathData="M40,41 h28 v17 h-28 z M44,45 v9 h20 v-9 z"/>
+    <path android:fillColor="#C23A2B" android:pathData="M52,33 h4 v38 h-4 z"/>
+</vector>
