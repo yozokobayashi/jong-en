@@ -55,6 +55,9 @@ const until = async (what, f) => {
   assert.equal(await back(host), 'closed');
   assert(!await vis(host, 'yakuOverlay'));
   while (await vis(host, 'menuOverlay')) assert.equal(await back(host), 'closed');
+  assert.deepEqual(await host.evaluate(() => [PRO.has('hanchan'), HIST.max, document.title, document.getElementById('modeHanchan').textContent,
+    document.getElementById('selVoice').textContent.includes('★'), document.getElementById('proTag').classList.contains('hidden'),
+    getComputedStyle(document.getElementById('menuPro')).display]), [true, 300, '雀縁 — 東風戦/半荘戦', '半荘戦', false, true, 'none']);
   step('題字の画面と戻るキー');
 
   // 設定は選んだそばから残り、開き直しても同じ

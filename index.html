@@ -1528,9 +1528,9 @@ let GAME_LENGTH=4; // 4=東風戦, 8=半荘戦
    Pro版の判定(将来のアプリ内課金に備えて判定を1か所に集約する)
    PRO.set(true) を呼ぶだけで全機能が解放される
    ============================================================ */
-/* 既定のPro状態。家族で遊ぶため今は全機能を解放している。
-   Google Playで無料版として公開するときは false に戻す */
-const PRO_DEFAULT=false;
+/* 既定のPro状態。今は全機能を解放し、Pro版の案内や印も出さない。
+   Google Playで無料版と有料版に分けるときは false に戻す(案内と印も戻る) */
+const PRO_DEFAULT=true;
 const PRO={
   price:'370円',
   owned:PRO_DEFAULT,
@@ -2726,6 +2726,7 @@ async function humanTurn(p,drawn,isRinshan){
   if(opt.riichiLocked&&!opt.canTsumo&&!opt.canRiichiKan){
     setMsg('あなたの番(リーチ中)');
     await wait(650);
+    setMsg('');
     return {type:'discard',k:drawn};
   }
   return await humanTurnUI(opt);
@@ -2839,7 +2840,7 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
 async function humanChiSelect(chis,kind){
   setMsg('チーの組み合わせを選択');
   return await waitInput(res=>{
-    const done=v=>{clearActions();AUTO.call=null;IDLE.end();res(v);};
+    const done=v=>{clearActions();setMsg('');AUTO.call=null;IDLE.end();res(v);};
     AUTO.call=()=>done(chis[0]);
     IDLE.begin();autoKick();
     for(const c of chis)addBtn(tileName(c[0])+'・'+tileName(c[1]),'',()=>done(c));
@@ -4395,6 +4396,7 @@ const CLIENT={
     document.getElementById('lobbyOverlay').classList.add('hidden');
     document.getElementById('overlay').classList.add('hidden');
     clearActions();
+    AUTO.turn=AUTO.call=null;IDLE.end();   // 前の部屋の問い合わせに、次の部屋で答えない
     document.getElementById('startScreen').classList.remove('hidden');
     SND.play('title');
     {const e=document.getElementById('menuRole');if(e)e.textContent='';}
@@ -4490,8 +4492,9 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       }
       // タイトルのPro表示
       const tag=document.getElementById('proTag');
-      if(tag)tag.classList.toggle('hidden',!PRO.owned);
-      try{document.title=(PRO.owned?'雀縁 Pro':'雀縁')+' — 東風戦/半荘戦';}catch(e){}
+      if(tag)tag.classList.toggle('hidden',PRO_DEFAULT||!PRO.owned);
+      document.getElementById('menuPro').classList.toggle('hidden',PRO_DEFAULT);
+      try{document.title=(PRO.owned&&!PRO_DEFAULT?'雀縁 Pro':'雀縁')+' — 東風戦/半荘戦';}catch(e){}
       // 声の選択肢にPro表示
       const sel=document.getElementById('selVoice');
       if(sel){
