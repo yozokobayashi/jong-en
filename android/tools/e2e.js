@@ -64,16 +64,17 @@ const until = async (what, f) => {
   await host.click('#titleMenuBtn');
   await host.click('#tabSet');
   await host.click('#ckKiriage');
+  await host.click('#ckAka');
   await host.click('#faceTxt');
   await host.click('#spd2');
   await host.evaluate(() => { const v = document.getElementById('volBgm'); v.value = '20'; v.dispatchEvent(new Event('change', { bubbles: true })); });
   await host.reload();
-  assert.deepEqual(await host.evaluate(() => [RULES.kiriage, document.getElementById('ckKiriage').checked, TILE_FACE,
+  assert.deepEqual(await host.evaluate(() => [RULES.kiriage, document.getElementById('ckKiriage').checked, RULES.aka, document.getElementById('ckAka').checked, TILE_FACE,
     document.getElementById('faceTxt').classList.contains('on'), SPEED, UI.volBgm, document.getElementById('volBgm').value]),
-  [true, true, 'text', true, 2, .2, '20']);
+  [true, true, false, false, 'text', true, 2, .2, '20']);
   await host.evaluate(() => { localStorage.setItem('mahjongPrefs_v1', '{"ui":{"cpuLevel":"x","volSfx":"a","myVoice":5},"rules":3}'); });
   await host.reload();
-  assert.deepEqual(await host.evaluate(() => [UI.cpuLevel, UI.volSfx, UI.myVoice, RULES.kiriage]), ['normal', .85, 'ym', false]);
+  assert.deepEqual(await host.evaluate(() => [UI.cpuLevel, UI.volSfx, UI.myVoice, RULES.kiriage, RULES.aka]), ['normal', .85, 'ym', false, true]);
   // 成績は、古い版の混ざった履歴から引き継ぎ、履歴を消しても残る
   await host.evaluate(() => {
     localStorage.removeItem('mahjongStat_v1');
@@ -92,8 +93,23 @@ const until = async (what, f) => {
     return [during, RULES.kiriage, PREFS.rules.kiriage];
   }), [true, false, false]);
   await host.reload();
+  // 結果画面の和了牌: 赤でロンすれば赤、手に赤があっても普通の5でツモれば普通
+  for (const winRed of [true, false]) {
+    await host.evaluate(red => {
+      newGame(); G.doraInds = [4]; G.doraRed = [true]; G.uraInds = [22]; G.uraRed = [true];
+      const p = Object.assign(G.players[0], { hand: [3, 5, 13, 13, 13], red: [13], melds: [{ type: 'chi', tiles: [21, 22, 23], base: 21, from: 3, red: true }], riichi: true });
+      const res = { yaku: [{ n: '赤ドラ', h: 2 }], han: 2, fu: 30, fuD: [] };
+      showWinOverlay(p, red ? 1 : null, 13, !red, res, 2000, [{ s: 0, v: 2000 }], { isDealer: true, honba: 0, sticks: 0, base: 480, winRed: red });
+    }, winRed);
+    await until('結果画面', () => host.evaluate(() => !!document.querySelector('#overlay .winT')));
+    assert.deepEqual(await host.evaluate(() => {
+      const q = s => document.querySelectorAll('#overlay ' + s).length;
+      return [q('.handRow .red5'), q('.winT.red5'), q('.meldGroup .red5'), q('.doraLine .red5')];
+    }), [2, winRed ? 1 : 0, 1, 2]);
+    await host.reload();
+  }
   await until('読み上げの準備', () => host.evaluate(() => window.__nativeTTS === true));
-  step('設定と成績の保存');
+  step('設定と成績の保存・結果画面の赤ドラ');
 
   await host.click('#hostBtn');
   await host.fill('#nameInput', '親');
@@ -149,10 +165,25 @@ const until = async (what, f) => {
   await until('参加者の番', () => guest.evaluate(() => G.turn === 0 && G.players[0].drawn !== null));
   await shot(host, 'host-game');
   await shot(guest, 'guest-game');
+  // 赤ドラ: 他家が持っていることは届かず、本人は選んだほうを切れる
+  const red = await host.evaluate(() => {
+    const seat = SEATS.indexOf('remote'), p = G.players[seat], base = () => JSON.stringify(buildStateFor(seat));
+    const a = base(), keep = G.players.map(q => [q.red, q.drawnRed]), ura = G.uraRed;
+    G.players.forEach((q, i) => { if (i !== seat) { q.red = [4, 13, 22]; q.drawnRed = true; } }); G.uraRed = [true];
+    const same = a === base();
+    G.players.forEach((q, i) => { [q.red, q.drawnRed] = keep[i]; }); G.uraRed = ura;
+    const at = p.hand.map((k, i) => i).filter(i => i !== p.hand.lastIndexOf(p.drawn));
+    p.hand[at[0]] = p.hand[at[1]] = 13; p.red = [13]; p.drawnRed = false;
+    NET.pushStates();
+    return same;
+  });
+  assert(red, 'ほかの人の赤ドラが届いている');
+  await until('参加者に赤', () => guest.evaluate(() => document.querySelectorAll('#hand .red5').length === 1 && G.players.slice(1).every(p => !p.red.length)));
   const discs = () => guest.evaluate(() => G.players[0].disc.length);
   const before = await discs();
   await until('参加者の打牌', async () => {
-    const box = await guest.locator('#hand .tile').first().boundingBox();
+    const tile = guest.locator('#hand .tile.red5');
+    const box = await tile.count() ? await tile.first().boundingBox() : null;   // 切れた後は待たない（次の番が来てしまう）
     if (box) {                                   // 牌を押して上へフリック
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       await guest.mouse.move(x, y);
@@ -163,7 +194,8 @@ const until = async (what, f) => {
     }
     return await discs() > before;
   });
-  step('LAN 対戦で参加者が打牌');
+  assert.deepEqual(await guest.evaluate(() => { const p = G.players[0], d = p.disc.at(-1) || {}; return [d.k, d.red, p.red.length, p.hand.includes(13)]; }), [13, true, 0, true]);
+  step('LAN 対戦で参加者が打牌（赤を選んで切る）');
 
   await until('切った後は案内が消える', async () => !/あなたの番/.test(await guest.innerText('#msg')));
   await guest.evaluate(() => { UI.autoPlay = true; if (AUTO.call) AUTO.call(); else if (AUTO.turn) AUTO.turn(); });

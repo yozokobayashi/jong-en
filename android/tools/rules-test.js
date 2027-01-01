@@ -13,7 +13,7 @@ vm.runInContext(src + `
 ;render=()=>{};setMsg=()=>{};setMsgTemp=()=>{};
 showWinOverlay=async()=>{};showRyuukyokuOverlay=async(t,tr,n)=>{API.nagashi=n;};showAbortiveOverlay=async()=>{};
 var API={G,RULES,UI,SAVE,evaluateWin,basePoints,limitName,newGame,playHand,handleRyuukyoku,advanceRound,ranking,
-  isFuriten,furitenReason,notePassed,canRonOn,isTenpai,setSeats:s=>{SEATS=s;},setLen:n=>{GAME_LENGTH=n;}};`, ctx);
+  kindOf,redsOf,akaOf,takeTile,withRed,validateTurnAction,startHand,isFuriten,furitenReason,notePassed,canRonOn,isTenpai,setSeats:s=>{SEATS=s;},setLen:n=>{GAME_LENGTH=n;}};`, ctx);
 const A = ctx.API, G = A.G;
 const ok = m => console.log('ok  ' + m);
 
@@ -84,6 +84,87 @@ const discard = (p, s) => { for (const k of T(s)) { p.cut.push(k); p.disc.push({
     ok('0.1.0 の中断データ');
   }
   {
+    // 赤ドラ: 1枚1翻、表・裏ドラと重なる、赤だけでは和了れない、役満では数えない
+    const aka = (n, o) => Object.assign({ aka: n }, o);
+    r = ev('23m456p789s234s55p', '4m', [], aka(1, { riichi: true }));
+    assert.deepEqual([names(r), r.han], ['平和,立直,赤ドラ', 3]);
+    r = ev('23m456p789s234s55p', '4m', [], aka(2, { riichi: true, doraInds: [12], uraInds: [12] }));   // 5筒が表・裏ドラ
+    assert.equal(r.han, 2 + 2 + 3 + 3);
+    assert.equal(ev('23m456p789s55s', '4m', [M('chi', '123p')], aka(2)), null);
+    r = ev('1122334455667z', '7z', [], aka(3));
+    assert.deepEqual([names(r), r.times], ['字一色', 1]);
+
+    const hand = (q, s, red = '') => { q.hand = T(s).sort((a, b) => a - b); q.red = T(red); };
+    const q = { hand: [], red: [], melds: [] };
+    for (const [h, red, want, out, left] of [['55p', '5p', undefined, false, 1], ['55p', '5p', true, true, 0], ['55p', '5p', false, false, 1],
+      ['5p', '5p', false, true, 0], ['55p', '', true, false, 0], ['5p5s', '5s', true, false, 1]]) {
+      hand(q, h, red);
+      assert.equal(A.takeTile(q, 13, want), out); assert.equal(q.red.length, left); assert.equal(q.hand.length, T(h).length - 1);
+    }
+
+    // 進行を手で組む。acts は手番ごとの行動、calls は打牌ごとの他家の反応
+    const play = async (setup, acts, calls = [], rob = null) => {
+      A.setSeats(['cpu', 'cpu', 'cpu', 'cpu']); A.setLen(8); A.RULES.aka = true; A.newGame(); G.dealer = 0;
+      const org = ['startHand', 'getTurnAction', 'resolveCalls', 'resolveChankan', 'showWinOverlay'].map(n => [n, ctx[n]]);
+      const out = { wins: [] };
+      const used = A.startHand;
+      ctx.startHand = () => {
+        used();
+        for (const x of G.players) { x.hand = []; x.red = []; }
+        G.deadWall = Array(14).fill(33); G.doraInds = [27]; G.uraInds = [27]; G.doraRed = [false]; G.uraRed = [false];
+        setup(G.players);
+      };
+      const stop = new Error('stop');
+      ctx.getTurnAction = async (x, drawn) => {
+        if (!acts.length) throw stop;
+        const a = acts.shift();
+        return a.type === 'discard' && a.k === undefined ? Object.assign({ k: drawn }, a) : a;
+      };
+      ctx.resolveCalls = async () => calls.shift() || null;
+      ctx.resolveChankan = async () => rob;
+      ctx.showWinOverlay = async (x, from, k, tsumo, res, total, tr, d) => { out.wins.push({ names: res.yaku.map(y => y.n + y.h).join(','), winRed: d.winRed }); };
+      try { await A.playHand(); } catch (e) { if (e !== stop) throw e; }
+      for (const [n, f] of org) ctx[n] = f;
+      for (const x of G.players) for (const k of x.red) assert(x.hand.includes(k));
+      return out;
+    };
+    const P = G.players, last = s => G.players[s].disc.at(-1);
+    // リーチ後は、手に普通の5があっても引いた赤がそのまま出る
+    await play(p => { hand(p[0], '123456m789p1155s'); p[0].riichi = true; G.wall = [36, 0, 0, 0]; }, [{ type: 'discard' }]);
+    assert.deepEqual([last(0).k, last(0).red, last(0).tsumogiri, G.players[0].red.length], [22, true, true, 0]);
+    // 手の赤を切ればツモ切りではない。指定が無ければ普通の5
+    await play(p => { hand(p[0], '123456m789p115s2z', '5s'); G.wall = [22, 0, 0, 0]; }, [{ type: 'discard', k: 22, red: true }]);
+    assert.deepEqual([last(0).red, last(0).tsumogiri], [true, false]);
+    await play(p => { hand(p[0], '123456m789p115s2z', '5s'); G.wall = [22, 0, 0, 0]; }, [{ type: 'discard', k: 22 }]);
+    assert.deepEqual([last(0).red, last(0).tsumogiri, [...G.players[0].red]], [false, true, [22]]);
+    // 暗槓・明槓・加槓・ポン・チー
+    await play(p => { hand(p[0], '123m555p1122345z', '5p'); G.wall = [13, 0, 0, 0]; }, [{ type: 'ankan', k: 13 }]);
+    assert.deepEqual([G.players[0].melds[0].red, G.players[0].red.length, A.akaOf(G.players[0])], [true, 0, 1]);
+    await play(p => { hand(p[0], '123m5p11223344z', '5p'); hand(p[1], '555p'); G.wall = [0, 0, 0, 0]; }, [{ type: 'discard', k: 13 }], [{ type: 'minkan', seat: 1 }]);
+    assert.deepEqual([G.players[1].melds[0].red, G.players[0].disc.length], [true, 0]);
+    await play(p => { hand(p[0], '5p'); hand(p[1], '55p1z', '5p'); G.wall = [0, 13, 13, 0, 13]; },
+      [{ type: 'discard', k: 13 }, { type: 'discard', k: 27 }], [{ type: 'pon', seat: 1 }]);
+    assert.deepEqual([G.players[1].melds[0].red, G.players[1].red.length], [true, 0]);
+    await play(p => { hand(p[0], '9m'); hand(p[1], '46p', ''); G.wall = [35, 0, 0]; }, [{ type: 'discard', k: 13 }], [{ type: 'chi', seat: 1, tiles: [12, 14] }]);
+    assert.deepEqual([G.players[1].melds[0].red, [...G.players[1].melds[0].tiles]], [true, [12, 13, 14]]);
+    await play(p => { hand(p[0], '123m11223344z'); p[0].melds = [Object.assign(M('pon', '555p'), { from: 1 })]; G.wall = [35, 0, 0]; }, [{ type: 'kakan', k: 13 }]);
+    assert.deepEqual([G.players[0].melds[0].type, G.players[0].melds[0].red], ['kakan', true]);
+    // 赤でロン・ツモ・搶槓
+    const ten = '46p234m234678s88s';
+    let w = await play(p => { hand(p[0], '5p'); p[0].red = [13]; hand(p[1], ten); G.wall = [0, 0, 0]; }, [{ type: 'discard', k: 13 }], [{ type: 'ron', seat: 1 }]);
+    assert.deepEqual(w.wins, [{ names: '断幺九1,赤ドラ1', winRed: true }]);
+    w = await play(p => { hand(p[0], ten); p[0].disc = [{ k: 0 }]; G.wall = [13, 0, 0]; }, [{ type: 'tsumo' }]);
+    assert.deepEqual([w.wins[0].winRed, /赤/.test(w.wins[0].names)], [false, false]);
+    w = await play(p => { hand(p[0], '123m11223344z'); p[0].melds = [Object.assign(M('pon', '555p'), { from: 1 })]; hand(p[1], ten); G.wall = [35, 0, 0]; },
+      [{ type: 'kakan', k: 13 }], [], { type: 'ron', seat: 1 });
+    assert(/搶槓/.test(w.wins[0].names) && /赤ドラ1/.test(w.wins[0].names) && w.wins[0].winRed);
+    // 参加者の打牌: リーチ宣言でも赤の指定が残る。本当に持っているかは takeTile が見る
+    const opt = { riichiKinds: [13], ankanK: [], kakanK: [] }, me = { hand: [13, 13] };
+    assert.equal(A.validateTurnAction(me, opt, { type: 'discard', k: 13, riichi: true, red: true }, 0).red, true);
+    assert.equal(A.validateTurnAction(me, opt, { type: 'discard', k: 13 }, 0).red, false);
+    ok('赤ドラ（点数・打牌・鳴き・槓・和了）');
+  }
+  {
     assert(!A.isTenpai(T('1111m234p567p789s'), 0) && A.isTenpai(T('1112m234p567p789s'), 0));
     const p = table();
     discard(p[2], '19m19p7z'); discard(p[0], '5m'); discard(p[1], '19m'); p[1].disc.pop(); discard(p[3], '2m');
@@ -118,16 +199,21 @@ const discard = (p, s) => { for (const k of T(s)) { p.cut.push(k); p.disc.push({
   A.SAVE.write = turn => {
     turns++;
     const c = new Array(34).fill(0), add = k => c[k]++;
-    G.wall.forEach(add); G.deadWall.slice(G.kanCount - (turn.rinshanNext ? 1 : 0)).forEach(add);
-    for (const p of G.players) { p.hand.forEach(add); p.disc.forEach(d => add(d.k)); p.melds.forEach(m => m.tiles.forEach(add)); }
+    let red = [0, 0, 0];
+    const raw = k => { add(A.kindOf(k)); if (k > 33) red[k - 34]++; }, mark = k => red[[4, 13, 22].indexOf(k)]++;
+    G.wall.forEach(raw); G.deadWall.slice(G.kanCount - (turn.rinshanNext ? 1 : 0)).forEach(raw);
+    for (const p of G.players) { p.hand.forEach(add); p.disc.forEach(d => add(d.k)); p.melds.forEach(m => m.tiles.forEach(add));
+      p.red.forEach(mark); p.disc.forEach(d => d.red && mark(d.k)); p.melds.forEach(m => m.red && mark(m.tiles.find(k => [4, 13, 22].includes(k))));
+      if (p.red.some(k => !p.hand.includes(k))) red = ['手に無い赤']; }
     const pts = G.players.reduce((a, p) => a + p.score, 0) + G.sticks * 1000;
-    if (c.some(n => n !== 4) || pts !== 100000 || G.deadWall.length - G.kanCount + (turn.rinshanNext ? 1 : 0) !== 14)
-      fail = fail || { c: c.join(''), pts, dead: G.deadWall.length, kan: G.kanCount };
+    if (red.join() !== (A.RULES.aka ? '1,1,1' : '0,0,0') || c.some(n => n !== 4) || pts !== 100000 || G.deadWall.length - G.kanCount + (turn.rinshanNext ? 1 : 0) !== 14)
+      fail = fail || { red, c: c.join(''), pts, dead: G.deadWall.length, kan: G.kanCount };
   };
   for (let g = 0; g < games; g++) {
     A.setSeats(['cpu', 'cpu', 'cpu', 'cpu']);
     A.UI.cpuLevel = A.UI.autoLevel = ['easy', 'normal', 'hard'][g % 3];
     A.setLen(g % 2 ? 8 : 4);
+    A.RULES.aka = g % 4 !== 3;
     A.newGame();
     while (!G.over) {
       G.lastWasDraw = false;
