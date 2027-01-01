@@ -4493,7 +4493,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       // タイトルのPro表示
       const tag=document.getElementById('proTag');
       if(tag)tag.classList.toggle('hidden',PRO_DEFAULT||!PRO.owned);
-      document.getElementById('menuPro').classList.toggle('hidden',PRO_DEFAULT);
+      document.getElementById('menuPro').style.display=PRO_DEFAULT?'none':'';
       try{document.title=(PRO.owned&&!PRO_DEFAULT?'雀縁 Pro':'雀縁')+' — 東風戦/半荘戦';}catch(e){}
       // 声の選択肢にPro表示
       const sel=document.getElementById('selVoice');
