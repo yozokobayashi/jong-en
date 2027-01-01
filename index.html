@@ -380,6 +380,10 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
   padding:1px 2.5px;line-height:1;
 }
 
+/* 最後に切られた牌: 手前の縁に朱の線(鳴けるときの光る枠とは別) */
+.tile.lastCut::before{content:'';position:absolute;z-index:2;left:-1px;right:-1px;bottom:-1px;height:max(3px,calc(var(--tw)*.2));
+  border-radius:0 0 3px 3px;background:#d8452f}
+
 /* 鳴き対象牌のハイライト */
 .tile.callTarget{
   position:relative;z-index:5;
@@ -443,7 +447,7 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
 #autoCd.hidden{display:none}
 @keyframes cdPulse{0%,100%{opacity:.85}50%{opacity:1}}
 #handNote{
-  position:absolute;left:8px;bottom:100%;margin-bottom:6px;z-index:30;
+  position:absolute;left:8px;bottom:100%;margin-bottom:-4px;z-index:30;   /* 副露の段に収める(上のボタンに重ねない) */
   display:flex;gap:6px;align-items:center;pointer-events:none;
 }
 #handNote .tag{
@@ -453,6 +457,18 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
 }
 #handNote .tag.furiten{background:#7d2119;color:#ffdfd8;cursor:pointer;pointer-events:auto}
 #handNote .tag.noyaku{background:#5a4a1c;color:#f2e2b8}
+/* 聴牌中の待ち: 牌と残り枚数 */
+#handNote .waitBar{
+  display:flex;gap:5px;align-items:center;cursor:pointer;pointer-events:auto;
+  font-family:var(--f-gothic);font-size:11px;font-weight:700;line-height:1;white-space:nowrap;color:#d9cfae;
+  padding:2px 8px;border-radius:6px;background:rgba(14,21,18,.88);border-left:3px solid #7fd1a0;
+  box-shadow:0 2px 6px rgba(0,0,0,.5);
+}
+#handNote .waitBar .w{display:flex;gap:3px;align-items:center}
+#handNote .waitBar .tile{--tw:13px}
+#handNote .waitBar .w b{font-family:var(--f-mono);font-size:12px;color:var(--led)}
+#handNote .waitBar .w.none{opacity:.5}
+#handNote .waitBar .lab{font-size:10px;color:#e0b48c}
 #tilePreview .waitInfo{
   margin-top:3px;text-align:center;font-size:10px;line-height:1.3;
   color:#0e1512;background:var(--led);border-radius:4px;padding:2px 4px;
@@ -750,6 +766,11 @@ body.clientMode #menuRestart,body.clientMode #menuTitle{display:none}
 #resultBox .handRow .winT{outline:2px solid var(--led);outline-offset:1px}
 .yakuList{width:100%;display:flex;flex-direction:column;gap:3px;font-size:13px}
 .yakuList .row{display:flex;justify-content:space-between;padding:2px 10px;border-bottom:1px dashed #2c352f}
+/* 役の行を押すと説明が開く */
+.yakuList .row.hasNote{cursor:pointer}
+.yakuList .row.hasNote>span:first-child::after{content:'▾';margin-left:6px;font-size:10px;color:#8b8468}
+.yakuList .row.hasNote.open>span:first-child::after{content:'▴'}
+.yakuList .ykNote{font-size:11.5px;line-height:1.5;color:#c9b98f;text-align:left;padding:1px 10px 5px 18px}
 .yakuList .row .hn{font-family:var(--f-mono);color:var(--led)}
 .ptLine{font-family:var(--f-mincho);font-weight:800;font-size:22px;color:var(--led);text-shadow:0 0 12px rgba(255,179,71,.4);letter-spacing:.08em}
 .transfers{width:100%;font-size:12.5px;color:#aab8ae;display:flex;flex-direction:column;gap:2px}
@@ -1048,6 +1069,7 @@ details.scoreDetail sup{font-size:9px}
         <label class="ckRow"><input type="checkbox" id="ckDora" checked>ドラ表示(●)</label>
         <label class="ckRow"><input type="checkbox" id="ckCount" checked>場に見えている枚数</label>
         <label class="ckRow"><input type="checkbox" id="ckWind" checked>自風・場風</label>
+        <label class="ckRow"><input type="checkbox" id="ckWait" checked>聴牌中の待ちと残り枚数</label>
         <div class="menuSec">サウンド</div>
         <label class="ckRow"><input type="checkbox" id="ckBgm" checked>BGM</label>
         <label class="ckRow"><input type="checkbox" id="ckSfx" checked>効果音</label>
@@ -1083,7 +1105,7 @@ details.scoreDetail sup{font-size:9px}
         <label class="ckRow"><input type="checkbox" id="ckMotion" checked>牌の動き</label>
         <label class="ckRow" id="vibRow"><input type="checkbox" id="ckVib" checked>振動(自分の番・鳴けるとき・自分の和了)</label>
         <div class="menuSec">打牌のヒント</div>
-        <label class="ckRow"><input type="checkbox" id="ckHint">和了まであと何枚か・おすすめの1枚(役は見ません)</label>
+        <label class="ckRow"><input type="checkbox" id="ckHint">和了まであと何枚か・おすすめの1枚・手が進む牌の数(役は見ません)</label>
       </div>
     </div>
 
@@ -1668,7 +1690,7 @@ const PREFS={
   key:'mahjongPrefs_v1',last:'',name:'',
   rules:null,len:4,      // 選んだルールと長さ。再開した対局の間だけ RULES・GAME_LENGTH はこれと違いうる
   ui:['dora','count','wind','tableRight','tapDiscard','myVoice','volMaster','volBgm','volSfx','volVoice',
-      'cpuLevel','autoLevel','autoTimeout','resultAuto','motion','vib','hint'],
+      'cpuLevel','autoLevel','autoTimeout','resultAuto','motion','vib','hint','wait'],
   dump(){
     const d={v:1,ui:{},rules:this.rules,sfx:SND.sfxOn,voice:SND.voiceOn,bgm:SND.bgmOn,
       speed:SPEED,face:TILE_FACE,len:this.len,name:this.name};
@@ -3039,7 +3061,7 @@ function tileDiv(k,extra,red){
 const UI={dora:true,count:true,wind:true,tableRight:false,tapDiscard:false,myVoice:'ym',
   volMaster:.85,volBgm:.55,volSfx:.85,volVoice:1,cpuLevel:'normal',
   autoPlay:false,autoLevel:'normal',
-  motion:true,vib:true,hint:false,noCall:false,   // noCall=この局は鳴かない(局ごとに戻す。保存しない)
+  motion:true,vib:true,hint:false,wait:true,noCall:false,   // noCall=この局は鳴かない(局ごとに戻す。保存しない)
   autoTimeout:30,resultAuto:10}; // autoPlay=自分の操作もCPUに任せる / autoLevel=その時の自分の強さ
                   // autoTimeout=無操作でCPU自動に切り替わる秒数(0=切り替えない)
 /* CPUモードに切り替えた瞬間、入力待ちだった判断をCPUに引き継ぐための受け皿 */
@@ -3670,6 +3692,71 @@ const MOTION={
     }catch(err){}
   },
 };
+/* 最後に切られた牌。河の増え方だけで決めるので、参加者の画面でも同じに働く */
+const LASTCUT={
+  prev:null,at:null,
+  scan(){
+    const a=this.prev,b=this.prev={wall:G.wall.length,p:G.players.map(p=>({cut:cutOf(p).length,disc:p.disc.length}))};
+    if(!a||b.wall>a.wall||a.p.length!==b.p.length){this.at=null;return;}
+    for(let i=1;i<=4;i++){                   // 途中の盤面が飛んでも、手番に近い(新しい)ほうが残る順に見る
+      const s=(G.turn+i)%4,n=b.p[s],o=a.p[s];
+      if(n&&n.disc>o.disc)this.at={s,i:n.disc-1};
+      else if(this.at&&this.at.s===s&&n&&n.disc<=this.at.i)this.at=null;   // 鳴かれて河から消えた
+    }
+  },
+  is(s,i){return !!this.at&&this.at.s===s&&this.at.i===i;},
+};
+/* 聴牌中の待ち。自分に見えている牌だけで残りを数え、自分の画面にだけ出す */
+const WAITS={
+  key:'',list:null,
+  /* [{k,left,yaku}] か null。yaku=その牌でロンしたときに役があるか(フリテンは見ない) */
+  get(){
+    const p=G.players[0];
+    if(!p)return null;
+    const h=p.hand.slice();
+    if(h.length%3===2){                      // 手番中は引いた牌を除いて見る。鳴いた直後は切る牌しだいなので出さない
+      if(p.drawn===null||p.drawn===undefined)return null;
+      removeOne(h,p.drawn);
+    }
+    if(h.length%3!==1)return null;
+    const key=[h.slice().sort((a,b)=>a-b).join(),p.melds.map(m=>m.type+m.tiles.join('.')).join(),p.riichi,G.dealer,G.kyoku,RULES.kuitan].join('|');
+    if(key!==this.key){
+      this.key=key;
+      const w=waitsOf(h,p.melds.length);
+      this.list=w.length?w.map(k=>({k,yaku:p.riichi||!!evaluateWin(h,p.melds,k,winCtx(p))})):null;
+    }
+    if(!this.list)return null;
+    const vis=visibleCounts(0);
+    return this.list.map(x=>({k:x.k,yaku:x.yaku,left:Math.max(0,4-vis[x.k])}));
+  },
+  /* 役の無い待ちの呼び方。門前ならツモで役が付く */
+  noYaku(){return G.players[0].melds.every(m=>m.type==='ankan')?'ツモのみ':'役なし';},
+  el(){
+    const w=UI.wait?this.get():null;
+    if(!w)return null;
+    const el=document.createElement('div');el.className='waitBar';
+    const add=(cls,txt)=>{const s=document.createElement('span');s.className=cls;s.textContent=txt;el.appendChild(s);return s;};
+    add('','待ち');
+    if(w.length>6)add('w','').innerHTML='<b>'+w.length+'種 '+w.reduce((a,x)=>a+x.left,0)+'枚</b>';
+    else for(const yaku of [true,false]){
+      const g=w.filter(x=>x.yaku===yaku);
+      for(const x of g){
+        const s=add('w'+(x.left?'':' none'),'');
+        s.appendChild(tileDiv(x.k));
+        const n=document.createElement('b');n.textContent=x.left;s.appendChild(n);
+      }
+      if(g.length&&!yaku)add('lab',this.noYaku());
+    }
+    el.onclick=()=>showNotice(this.text(w));
+    return el;
+  },
+  text(w){
+    return '待ち牌と残り枚数\n\n'+w.map(x=>tileName(x.k)+'  残り'+x.left+'枚'+(x.yaku?'':' ('+this.noYaku()+')')).join('\n')
+      +'\n\n残りは、自分の手・河・鳴いた牌・ドラ表示に見えていない枚数です(ほかの人が持っている分も含みます)。'
+      +(w.some(x=>!x.yaku)?(this.noYaku()==='ツモのみ'?'\n「ツモのみ」は、役が無いためロンできない待ちです。リーチをすればロンできます。'
+        :'\n「役なし」は、そのままでは和了できない待ちです。'):'');
+  },
+};
 /* 打牌のヒント。自分に見えている牌だけで計算し、自分の画面にだけ出す */
 const HINT_LV=Object.assign({},LV.hard,{whim:0,sloppy:0});
 const HINT={
@@ -3696,15 +3783,29 @@ const HINT={
     if(n>=0&&allowed)n=Math.min(...[...new Set(p.hand)].filter(k=>allowed.includes(k)).map(k=>{   // 切れない牌(喰い替え)は数えない
       const c=countsOf(p.hand);c[k]--;return shanten(c,p.melds.length);}));
     const b=bestDiscard(p,allowed?[...new Set(p.hand)].filter(k=>!allowed.includes(k)):null,HINT_LV);
-    return {n,k:b.k,called:p.drawn===null||p.drawn===undefined,safe:b.sh>Math.max(n,0)&&G.players.some(q=>q.seat!==0&&q.riichi)};
+    const g=n>=0&&b.sh===n?this.gain(p,b.k,n):null;
+    return {n,k:b.k,g,called:p.drawn===null||p.drawn===undefined,safe:b.sh>Math.max(n,0)&&G.players.some(q=>q.seat!==0&&q.riichi)};
+  },
+  /* k を切った後に手が進む牌の種類と、見えていない枚数 */
+  gain(p,k,sh){
+    const c=countsOf(p.hand),vis=visibleCounts(p.seat),g={kinds:0,tiles:0};
+    c[k]--;
+    for(let t=0;t<34;t++){
+      if(t===k||vis[t]>=4)continue;
+      c[t]++;
+      if(shanten(c,p.melds.length)<sh){g.kinds++;g.tiles+=4-vis[t];}
+      c[t]--;
+    }
+    return g;
   },
   /* 手元の欄にだけ書く。lastMsg(参加者へ配る文)には触らない */
   write(r){
     const el=document.getElementById('msg');
     if(r.k===null){el.textContent='和了できます(「ツモ」を押す)';return;}
     el.textContent=(r.n<0?(r.called?'和了の形(鳴いた直後は和了できません)':'和了の形(役なし)'):r.n===0?'あと1枚で和了(聴牌)':'和了まであと'+(r.n+1)+'枚')
-      +(r.safe?' / リーチに安全そうなのは':' / おすすめの打牌');
+      +(r.safe?' / リーチに安全そうなのは':' / おすすめ');
     el.appendChild(tileDiv(r.k,'msgTile',this.red(r.k)));
+    if(r.g)el.appendChild(document.createTextNode((r.n===0?'待ち ':'進む牌 ')+r.g.kinds+'種'+r.g.tiles+'枚'));
   },
   red(k){const p=G.players[0];return redsOf(p).filter(x=>x===k).length===p.hand.filter(x=>x===k).length;},
   /* 印は今ある要素に付けるだけ(手牌を作り直すと、押している牌の表示が消える) */
@@ -3740,7 +3841,7 @@ function setHandClickable(fn,allowed,glow){handClickFn=fn;handAllowed=allowed||n
 
 function render(){
   if(!G.players||!G.players.length)return; // 対局開始前は描画しない
-  MOTION.scan();
+  MOTION.scan();LASTCUT.scan();
   renderHand();renderOpponents();renderRivers();renderCenter();updateHandNote();
   NET.pushStates();
 }
@@ -3777,6 +3878,8 @@ function updateHandNote(){
     t.textContent='役なし';
     el.appendChild(t);
   }
+  const w=WAITS.el();
+  if(w)el.appendChild(w);
 }
 function renderHand(){
   const p=G.players[0];
@@ -3931,6 +4034,7 @@ function renderRivers(){
       if(d.riichiDecl)extra='riichiTile';
       else if(d.tsumogiri)extra='tsumogiriTile';
       if(callHilite&&callHilite.seat===s&&callHilite.idx===i)extra+=' callTarget';
+      if(LASTCUT.is(s,i))extra+=' lastCut';
       // 河は席ごとに回してあるので、下(+Y)がいつもその人の側
       MOTION.play(el.appendChild(tileDiv(d.k,extra.trim(),d.red)),'disc'+s,i,'translateY(150%)',150,d.riichiDecl?'rotate(90deg)':'');
     });
@@ -4020,6 +4124,20 @@ function startBtnCountdown(btn,sec,onDone){
 }
 
 /* 生成された結果HTMLを ヘッダー(見出し)/本文/フッター(ボタン) に振り分ける */
+const YAKU_NOTE={};   // 役の名前→説明。役一覧の表から入れる
+const yakuNoteOf=n=>YAKU_NOTE[/^(役牌|自風|場風) /.test(n)?'役牌':n]||null;
+function addYakuNotes(box){
+  for(const row of box.querySelectorAll('.yakuList .row')){
+    const note=row.firstChild&&yakuNoteOf(row.firstChild.textContent);
+    if(!note)continue;
+    row.classList.add('hasNote');
+    row.onclick=()=>{
+      if(row.classList.toggle('open')){
+        const d=document.createElement('div');d.className='ykNote';d.textContent=note;row.after(d);
+      }else row.nextSibling.remove();
+    };
+  }
+}
 function fillResult(html){
   const head=document.getElementById('resHead');
   const body=document.getElementById('resBody');
@@ -4039,6 +4157,7 @@ function fillResult(html){
     else if(tag==='button')foot.appendChild(n);
     else body.appendChild(n);
   }
+  addYakuNotes(body);
   try{
     if(typeof matchMedia==='function'
        &&matchMedia('(orientation:landscape) and (max-height:640px)').matches){
@@ -4879,6 +4998,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   for(const [sec,list] of YAKU_INFO){
     yh+='<div class="ykSec">'+sec+'</div>';
     for(const [name,yomi,han,desc,ex] of list){
+      YAKU_NOTE[name]=desc;
       yh+='<div class="ykRow"><div class="ykHead"><span class="ykName">'+name
         +'<span class="ykYomi">'+yomi+'</span></span><span class="ykHan">'+han+'</span></div>'
         +'<div class="ykDesc">'+desc+'</div>'+tilesHTML(ex)+'</div>';
@@ -4952,7 +5072,9 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       '<b>CPU自動</b>を押すと、自分の手番と鳴きの判断もCPUが行う(観戦のように眺められる。もう一度押すと手動に戻る)。このときの<b>自分の強さ</b>は設定で選び、卓の上部に現在の設定が表示される。',
       '対局中に閉じても<b>途中から再開</b>できる(タイトルの「前回の続きから」)。成績は自動で集計される。',
       '<b>鳴きなし</b>を押すと、その局はポン・チー・カンを聞かずに見送る(ロンは聞く。次の局で元に戻る)。',
-      'メニューの<b>打牌のヒント</b>を入れると、自分の番に「和了まであと何枚」とおすすめの1枚(牌の下の緑の線)が出る。役があるかは見ていない。',
+      'メニューの<b>打牌のヒント</b>を入れると、自分の番に「和了まであと何枚」とおすすめの1枚(牌の下の緑の線)、手が進む牌の種類と枚数が出る。役があるかは見ていない。',
+      '聴牌すると、手牌の左上に<b>待ち牌と残り枚数</b>が出る(押すと説明が開く。設定で消せる)。残りは自分から見えていない枚数。',
+      '河の牌に付く<b>朱の線</b>は、最後に切られた牌の印。和了の画面では<b>役の名前を押す</b>と説明が開く。',
       '<b>牌の動き</b>と<b>振動</b>はメニューで切れる。スマホの「アニメーションを減らす」設定のときも牌は動かない。',
       'メニューの<b>進行速度</b>でCPUの手番の速さを等速/倍速に切り替えられる。',
     ]],
@@ -5571,6 +5693,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       el.onchange=()=>{UI[key]=el.checked;if(after)after();};
     };
     bind('ckMotion','motion');
+    bind('ckWait','wait',()=>updateHandNote());
     bind('ckVib','vib',()=>{if(UI.vib&&VIB.can())navigator.vibrate(40);});   // 入れたら試しに震わせる
     const room=()=>document.body.classList.toggle('hintOn',UI.hint);
     bind('ckHint','hint',()=>{room();HINT.toggle();});

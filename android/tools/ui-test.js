@@ -57,6 +57,10 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   r.push(text([1,2,3,10,11,12,20,21,22,30,30],[{type:'pon',tiles:[33,33,33],base:33,from:1}],null));
   return r;}),['和了まであと2枚','あと1枚で和了(聴牌)','和了の形(鳴いた直後は和了できません)']);
  ok('打牌のヒント');
+ // 手が進む牌: 二三四萬 三四五筒 三四五索 七八索 白白 + 北 → 北を切って六九索の 8 枚
+ assert.deepEqual(await p.evaluate(()=>{deal();const me=G.players[0];G.doraInds=[0];me.melds=[];me.red=[];me.hand=[1,2,3,11,12,13,20,21,22,24,25,31,31,30];me.drawn=30;me.disc=[{k:0}];render();
+  const r=HINT.calc(null,false);HINT.write(r);return [r.k,r.g,document.getElementById('msg').textContent];}),[30,{kinds:2,tiles:8},'あと1枚で和了(聴牌) / おすすめ北待ち 2種8枚']);
+ ok('手が進む牌');
  // 3 鳴きなし
  p=await open();
  assert.deepEqual(await p.evaluate(async()=>{const btn=()=>[...document.querySelectorAll('.abtn')].map(b=>b.textContent).join();const r=[];deal();const q=G.players[1];q.disc.push({k:5});render();
@@ -75,6 +79,43 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   me.hand=[1,2,3,4,5,6,10,11,12,20,21,22,30,30];me.red=[];me.drawn=30;me.disc=[{k:0}];render();humanTurnUI(turnOptions(me,30,false)).catch(()=>{});b.click();r.push(/ツモ/.test(btn()));
   UI.noCall=false;abortAllInputs();clearActions();return r;}),['ロン,ポン,スルー',true]);
  ok('鳴きなし');
+ // 待ちの帯・最後の牌の印・役の説明
+ p=await open();
+ assert.deepEqual(await p.evaluate(()=>{const r=[],bar=()=>{const e=document.querySelector('.waitBar');return e?e.textContent.replace(/\s+/g,' ').trim()+'/'+[...e.querySelectorAll('.tile')].length:null;};
+  deal();const me=G.players[0];G.doraInds=[33];me.red=[];me.disc=[];me.cut=[];me.drawn=null;
+  const set=(hand,melds,drawn,o)=>{me.hand=hand;me.melds=melds||[];me.drawn=drawn===undefined?null:drawn;Object.assign(me,{riichi:false},o);render();return bar();};
+  const two=[11,12,13,20,21,22,24,25,3,4,5,15,15];
+  r.push(set(two));                                           // 断么平和: 23と26索(26は九索で断么なし、平和あり)
+  G.players[1].disc.push({k:23},{k:23});render();r.push(bar());   // 見えた分だけ減る
+  r.push(set(two.concat(30),[],30));                          // 手番中は引いた牌を除いて見る
+  r.push(set(two.concat(30),[]));                             // 鳴いた直後は出さない
+  r.push(set([0,1,2,12,13,14,20,20,20,26,26,24,24]));         // 門前・役なし → ロンできない
+  r.push(WAITS.text(WAITS.get()).includes('リーチをすればロン'),set([0,1,2,12,13,14,20,20,20,26,26,24,24],[],undefined,{riichi:true}));
+  r.push(set([0,1,2,26,26,24,24],[{type:'chi',tiles:[12,13,14],base:12,from:3},{type:'pon',tiles:[20,20,20],base:20,from:1}]));
+  r.push(set([0,8,9,17,18,26,27,28,29,30,31,32,33]));         // 国士十三面
+  r.push(set([0,1,5,9,12,16,18,22,27,28,29,30,31]));          // 聴牌でない
+  me.hand=two;me.riichi=false;UI.wait=false;render();r.push(bar(),lastMsg);UI.wait=true;return r;}),
+  ['待ち44/2','待ち24/2','待ち24/2',null,'待ち22ツモのみ/2',true,'待ち22/2','待ち22役なし/2','待ち13種 38枚/0',null,null,'']);
+ assert.deepEqual(await p.evaluate(()=>{const r=[],m=()=>[...document.querySelectorAll('.lastCut')].map(e=>e.parentNode.id+':'+[...e.parentNode.children].indexOf(e)).join();
+  deal();r.push(m());draw(1);cut(1,G.players[1].hand[0]);r.push(m());draw(2);r.push(m());cut(2,G.players[2].hand[0]);r.push(m());
+  const k=G.players[2].disc.pop().k,q=G.players[0];q.hand.splice(0,2);q.melds.push({type:'pon',tiles:[k,k,k],base:k,from:2});render();r.push(m());
+  cut(0,q.hand[0]);r.push(m());startHand();render();r.push(m());return r;}),['','rv1:0','rv1:0','rv2:0','','rv0:0','']);
+ // 役の説明は、和了で出うる役すべてにある
+ const names=[...new Set([...require('fs').readFileSync(require('path').join(__dirname,'../../index.html'),'utf8').matchAll(/(?:yaku|y)\.push\([^;]*?;|yaku:\[\{n:[^\]]*\]/g)].flatMap(m=>[...m[0].matchAll(/n:'([^']+)'/g)].map(x=>x[1])))];
+ assert(names.length>35,names.length);
+ assert.deepEqual(await p.evaluate(ns=>ns.filter(n=>!yakuNoteOf(/^(自風|場風) $/.test(n)?n+'東':n)),names),[]);
+ assert.deepEqual(await p.evaluate(()=>{fillResult('<h2>ロン</h2><div class="yakuList"><div class="row"><span>役牌 白</span><span class="hn">1翻</span></div><div class="row"><span>謎</span><span class="hn">1翻</span></div></div><button>次へ</button>');
+  const q=document.querySelectorAll('#resBody .row'),n=()=>document.querySelectorAll('.ykNote').length;q[0].click();const a=n();q[1].click();const c=n();q[0].click();return [a,c,n(),q[1].classList.contains('hasNote')];}),[1,1,0,false]);
+ // 帯がボタン・副露・手牌に重ならない
+ for(const [w,h] of [[320,568],[360,740],[393,830],[830,393],[760,800],[800,720]]){
+  const q=await open({viewport:{width:w,height:h}});
+  assert.deepEqual(await q.evaluate(()=>{deal();const me=G.players[0];me.red=[];me.drawn=null;me.hand=[24,25,20,21,22,15,15];me.cut=[23];me.disc=[{k:23}];
+   me.melds=[{type:'pon',tiles:[31,31,31],base:31,from:1},{type:'chi',tiles:[1,2,3],base:1,from:3}];G.players[1].disc.push({k:26});render();humanCallPrompt(['ロン','ポン','カン'],26,1).catch(()=>{});
+   const a=document.querySelector('.waitBar').getBoundingClientRect(),hit=e=>{const b=e.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom-.5&&b.top<a.bottom-.5;};
+   return [...document.querySelectorAll('.abtn,#hand .tile,#myMelds .tile,#hand .tinfo>*')].filter(hit).map(e=>e.className);}),[],w+'x'+h);
+  await q.context().close();}
+ ok('待ちの帯・最後の牌の印・役の説明');
+ p=await open();
  // 5b
  assert.deepEqual(await p.evaluate(()=>{deal();GAME_LENGTH=4;G.kyoku=4;G.dealer=3;G.honba=2;G.lastWasDraw=false;advanceRound(false);render();
   return [G.over,roundLabel(),G.dealer,document.getElementById('subInfo').textContent,document.getElementById('sc3').innerText[0],buildStateFor(1).kyoku,buildStateFor(1).honba];}),[true,'東4局',3,'2本場 / 供託0','東',4,2]);
