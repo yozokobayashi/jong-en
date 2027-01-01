@@ -333,6 +333,7 @@ body{
   --tw:clamp(17px,4.6vw,23px);
   margin:0 3px;box-shadow:0 1px 3px rgba(0,0,0,.5);
 }
+body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下に動かないように */
 #actions{
   min-height:46px;display:flex;gap:8px;justify-content:center;align-items:center;
   flex-wrap:wrap;padding:2px 6px;
@@ -356,6 +357,8 @@ body{
 #hand .tile{--tw:var(--tile-w);cursor:pointer;transition:transform .08s}
 #hand .tile.drawnTile{margin-left:0}
 /* 押下中の浮きは .held で表現する(:active は transform を持たせない) */
+#hand .tile.hintTile::before{content:'';position:absolute;left:12%;right:12%;bottom:-7px;height:4px;
+  border-radius:3px;background:#7fd1a0}   /* ヒントのおすすめ。下の線なので、光る枠(リーチ・選択中)と重ならない */
 #hand .tile.dim{filter:brightness(.55);pointer-events:none}
 #hand .tile.riichiOk{outline:2px solid var(--led);outline-offset:1px}
 
@@ -422,6 +425,7 @@ body{
   padding:5px 8px;border-radius:99px;cursor:pointer;white-space:nowrap;
   background:rgba(10,20,15,.55);color:#8a9a90;border:1px solid #3a4a40;
 }
+#autoBar{flex-wrap:wrap;justify-content:flex-end;min-width:0}
 #autoBar .pill.on{background:var(--led);color:#0e1512;border-color:var(--led)}
 #autoBar #autoToggle{padding:5px 10px}
 #autoBar #autoToggle.on{background:#b03a2e;border-color:#b03a2e;color:#fff}
@@ -684,6 +688,7 @@ body.clientMode #menuRestart,body.clientMode #menuTitle{display:none}
 
 /* ---------- 画面が狭い端末向けの調整 ---------- */
 @media (max-width:360px){
+  #autoLvLabel{display:none}      /* 鳴きなしの分の幅を空ける。強さは設定で見られる */
   /* 中央パネルを少し大きくして文字の余裕を作る */
   #center{width:44%;padding:1%}
   #subInfo{display:none}          /* 本場・供託は局表示に含める */
@@ -884,6 +889,7 @@ details.scoreDetail sup{font-size:9px}
     <div id="autoBar">
       <button class="pill" id="autoToggle" title="自分の操作をCPUに任せる">CPU自動</button>
       <span class="pill lvShow" id="autoLvLabel" title="設定で変更できます">自分: 標準</span>
+      <button class="pill" id="noCallToggle" title="この局はポン・チー・カンを聞かない(ロンは聞く)">鳴きなし</button>
       <button class="pill" id="spdToggle" title="進行速度(CPUの手番など)を切り替え">等速</button>
     </div>
     <button id="menuBtn" title="メニュー">☰</button>
@@ -1073,6 +1079,11 @@ details.scoreDetail sup{font-size:9px}
           <button class="modeBtn on" id="sideLeft">左</button>
           <button class="modeBtn" id="sideRight">右</button>
         </div>
+        <div class="menuSec">動きと振動</div>
+        <label class="ckRow"><input type="checkbox" id="ckMotion" checked>牌の動き</label>
+        <label class="ckRow" id="vibRow"><input type="checkbox" id="ckVib" checked>振動(自分の番・鳴けるとき・自分の和了)</label>
+        <div class="menuSec">打牌のヒント</div>
+        <label class="ckRow"><input type="checkbox" id="ckHint">和了まであと何枚か・おすすめの1枚(役は見ません)</label>
       </div>
     </div>
 
@@ -1657,7 +1668,7 @@ const PREFS={
   key:'mahjongPrefs_v1',last:'',name:'',
   rules:null,len:4,      // 選んだルールと長さ。再開した対局の間だけ RULES・GAME_LENGTH はこれと違いうる
   ui:['dora','count','wind','tableRight','tapDiscard','myVoice','volMaster','volBgm','volSfx','volVoice',
-      'cpuLevel','autoLevel','autoTimeout','resultAuto'],
+      'cpuLevel','autoLevel','autoTimeout','resultAuto','motion','vib','hint'],
   dump(){
     const d={v:1,ui:{},rules:this.rules,sfx:SND.sfxOn,voice:SND.voiceOn,bgm:SND.bgmOn,
       speed:SPEED,face:TILE_FACE,len:this.len,name:this.name};
@@ -1821,7 +1832,9 @@ function newGame(){
 }
 function seatWindOf(seat){return 27+((seat-G.dealer+4)%4);}
 
+function resetNoCall(){UI.noCall=false;if(syncNoCall)syncNoCall();}   // 局ごとに戻す
 function startHand(){
+  resetNoCall();
   const tiles=[];
   for(let k=0;k<34;k++)for(let i=0;i<4;i++)
     tiles.push(RULES.aka&&i===0&&RED_KINDS.includes(k)?34+RED_KINDS.indexOf(k):k);
@@ -1974,9 +1987,8 @@ function readSafety(p,k,vis){
   }
   return worst===9?0:worst;
 }
-function bestDiscard(p,banned){
+function bestDiscard(p,banned,lv=lvOf(p)){
   const ai=aiOf(p);
-  const lv=lvOf(p);
   const hand=p.hand;
   let uniq=[...new Set(hand)];
   if(banned&&banned.length){
@@ -2393,6 +2405,7 @@ async function resolveCalls(from,kind,houtei){
     if(ctl==='cpu'){
       if(ronRes)continue;                 // ロンは確定済み
       if(cpuRonExists)continue;           // ロン確定時: 下位の鳴きは収集しない
+      if(UI.noCall&&seatCtl(seat)==='local')continue;   // CPU自動でも「鳴きなし」は守る
       if(houtei||p.riichi)continue;
       if(cpuWantsPon(p,kind)){
         const c=countsOf(p.hand);
@@ -2508,6 +2521,7 @@ async function resolveChankan(from,kind){
 /* ---------------- 和了・流局処理 ---------------- */
 async function handleWin(winSeat,fromSeat,winKind,tsumo,haitei,rinshan,houtei,chankan,ronRed){
   SND.voice(tsumo?'ツモ':'ロン',winSeat);
+  if(winSeat===0)VIB.buzz('win');
   const p=G.players[winSeat];
   const winRed=tsumo?!!p.drawnRed:!!ronRed;
   if(ronRed)redsOf(p).push(winKind);   // 赤ドラは評価の前に数へ入れる
@@ -2614,16 +2628,15 @@ function advanceRound(dealerKeeps,abortive){
   if(RULES.agariyame&&dealerKeeps&&!abortive&&G.kyoku>=GAME_LENGTH&&ranking()[0].seat===G.dealer){G.over=true;return;}
   if(dealerKeeps){
     G.honba++;
+  }else if(G.kyoku>=GAME_LENGTH){
+    G.over=true;        // 局・親・本場は進めない(終局の後に描き直しても、最後に打った局のまま)
   }else{
     G.honba=(G.lastWasDraw?G.honba+1:0);
     G.dealer=(G.dealer+1)%4;
     G.kyoku++;
-    if(G.kyoku>GAME_LENGTH)G.over=true;
   }
 }
-// 終局した後は局が1つ先へ進んでいるので、最後に打った局を見せる
-function shownKyoku(){return G.over&&NET.mode!=='client'?Math.min(G.kyoku,GAME_LENGTH):G.kyoku;}
-function roundLabel(){const k=shownKyoku();return k<=4?('東'+k+'局'):('南'+(k-4)+'局');}
+function roundLabel(){const k=G.kyoku;return k<=4?('東'+k+'局'):('南'+(k-4)+'局');}
 
 function dieFace(el,v){
   const map={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
@@ -2662,6 +2675,7 @@ async function showDiceRoll(dice,capText){
 }
 
 async function gameLoop(resumeData){
+  MOTION.reset();resetNoCall();
   let resumeTurn=null;
   if(resumeData){
     resumeTurn=SAVE.restore(resumeData);   // 声は保存値を使う
@@ -2784,6 +2798,7 @@ async function humanTurn(p,drawn,isRinshan){
 // 手番の入力UI(ホストのローカル席・参加者画面で共用)
 async function humanTurnUI(opt){
   const drawn=opt.drawn;
+  if(drawn!==null)VIB.buzz('turn');     // 自分で鳴いた直後は震わせない
   if(opt.riichiLocked){
     noYakuFlag=false;updateHandNote();
     setMsg('あなたの番(リーチ中)');
@@ -2838,10 +2853,12 @@ async function humanTurnUI(opt){
         for(const k of opt.kakanK)addBtn('加槓 '+tileName(k),'',()=>finish({type:'kakan',k}));
         setMsg(baseMsg);
         setHandClickable((k,red)=>finish({type:'discard',k,red,riichi:false}),opt.banAllowed,false);
+        HINT.show(opt.banAllowed,baseMsg,opt.canTsumo);
       }else{
         addBtn('リーチ取消','gray',()=>{riichiMode=false;rebuild();});
         setMsg('リーチ:光っている牌を上フリックで捨てる(押すと待ちを表示)');
         setHandClickable((k,red)=>finish({type:'discard',k,red,riichi:true}),opt.riichiKinds,true);
+        HINT.show(opt.riichiKinds,null,false);
       }
     };
     rebuild();
@@ -2857,6 +2874,9 @@ function autoKick(){
   },600);
 }
 async function humanCallPrompt(opts,kind,from,parts,noHilite){
+  if(UI.noCall)opts=opts.filter(o=>o==='ロン');   // 鳴きなし: 参加者の側でもここを通るので、ホストの版によらない
+  if(!opts.length)return null;
+  VIB.buzz('call');
   const m=parts||{pre:G.players[from].name+' の ',post:' に鳴きますか?'};
   const last=G.players[from].disc[G.players[from].disc.length-1];
   setMsgTile(m.pre,kind,m.post,parts?parts.red:!!(last&&last.red));
@@ -2866,7 +2886,8 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
   }
   try{
     return await waitInput(res=>{
-      const done=v=>{clearActions();setMsg('');AUTO.call=null;IDLE.end();res(v);};
+      const done=v=>{clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
+      if(!opts.includes('ロン'))AUTO.pass=()=>done(null);
       for(const o of opts)addBtn(o,o==='ロン'?'red':'',()=>done(o));
       addBtn('スルー','gray',()=>done(null));
       // CPUモードに切り替えたときはCPUの判断で応答する
@@ -2891,8 +2912,8 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
 async function humanChiSelect(chis,kind){
   setMsg('チーの組み合わせを選択');
   return await waitInput(res=>{
-    const done=v=>{clearActions();setMsg('');AUTO.call=null;IDLE.end();res(v);};
-    AUTO.call=()=>done(chis[0]);
+    const done=v=>{clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
+    AUTO.call=()=>done(chis[0]);AUTO.pass=()=>done(null);
     IDLE.begin();autoKick();
     for(const c of chis)addBtn(c.map(k=>redName(k,redsOf(G.players[0]).includes(k))).join('・'),'',()=>done(c));
     addBtn('やめる','gray',()=>done(null));
@@ -3017,10 +3038,11 @@ function tileDiv(k,extra,red){
 const UI={dora:true,count:true,wind:true,tableRight:false,tapDiscard:false,myVoice:'ym',
   volMaster:.85,volBgm:.55,volSfx:.85,volVoice:1,cpuLevel:'normal',
   autoPlay:false,autoLevel:'normal',
+  motion:true,vib:true,hint:false,noCall:false,   // noCall=この局は鳴かない(局ごとに戻す。保存しない)
   autoTimeout:30,resultAuto:10}; // autoPlay=自分の操作もCPUに任せる / autoLevel=その時の自分の強さ
                   // autoTimeout=無操作でCPU自動に切り替わる秒数(0=切り替えない)
 /* CPUモードに切り替えた瞬間、入力待ちだった判断をCPUに引き継ぐための受け皿 */
-const AUTO={turn:null,call:null};
+const AUTO={turn:null,call:null,pass:null};   // pass=今の鳴きの問いを見送る(ロンがあるときは null)
 /* 無操作の見張り(寝落ち対策)。入力待ちの間だけ動き、期限が来たらCPU自動へ切り替える */
 const IDLE={
   timer:null, deadline:0, watching:false,
@@ -3602,6 +3624,104 @@ const SND={
     if(!keepName)this.bgmName=null;
   },
 };
+/* 振動。Chromium の navigator.vibrate(アプリは VIBRATE の許可が要る)。CPU自動の間は震えない。
+   鳴けるときの形はロンでもポンでも同じにする(隣の人に音で知られるため) */
+const VIB={
+  can(){return typeof navigator!=='undefined'&&typeof navigator.vibrate==='function';},
+  buzz(kind){
+    if(!UI.vib||UI.autoPlay||!this.can()||document.hidden)return;
+    try{navigator.vibrate({turn:40,call:[40,60,40],win:[60,60,120]}[kind]);}catch(e){}
+  },
+};
+/* 牌の動き。render() は盤面を毎回作り直すので、前に描いたときとの差から「何がいつ始まったか」だけを覚え、
+   作り直すたびに途中の時刻から続ける(同じ牌が二度動かない)。進行は動きを待たない */
+const MOTION={
+  prev:null,at:{},still:null,
+  reset(){this.prev=null;this.at={};},
+  on(){
+    if(!this.still)this.still=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
+    return UI.motion&&!document.hidden&&!this.still.matches;
+  },
+  scan(){
+    const a=this.prev,wall=G.wall.length;
+    const b=this.prev={wall,p:G.players.map(p=>({hand:p.hand.length,cut:cutOf(p).length,disc:p.disc.length,
+      melds:p.melds.map(m=>m.type),riichi:p.riichi}))};
+    if(!a||wall>a.wall||!this.on()){this.at={};return;}   // 最初の描画・次の局・裏にいる間は動かさない
+    const t=performance.now();
+    b.p.forEach((n,s)=>{
+      const o=a.p[s];
+      if(wall<a.wall&&n.hand===o.hand+1)this.at['draw'+s]={t,i:n.hand-1};   // ロンも手が1枚増えるが、山は減らない
+      if(n.cut>o.cut&&n.disc>o.disc)this.at['disc'+s]={t,i:n.disc-1};
+      const m=n.melds.findIndex((x,i)=>x!==o.melds[i]);                     // 増えた副露か、加槓に変わった副露
+      if(m>=0)this.at['meld'+s]={t,i:m};
+      if(n.riichi&&!o.riichi)this.at['riichi'+s]={t,i:0};
+    });
+  },
+  /* 作り直した要素 el に、始まっている動きを当てる。i が違えば別の牌(鳴かれて河から消えた後など) */
+  play(el,key,i,from,ms,rest){
+    const e=this.at[key];
+    if(!e||e.i!==i||!el.animate)return;
+    const past=performance.now()-e.t,d=ms/SPEED;
+    if(past>=d){delete this.at[key];return;}
+    try{
+      el.animate([{transform:(from+' '+(rest||'')).trim(),opacity:.35},{transform:rest||'none',opacity:1}],
+        {duration:d,easing:'ease-out'}).currentTime=past;
+    }catch(err){}
+  },
+};
+/* 打牌のヒント。自分に見えている牌だけで計算し、自分の画面にだけ出す */
+const HINT_LV=Object.assign({},LV.hard,{whim:0,sloppy:0});
+const HINT={
+  k:null,seq:0,ask:null,
+  /* 切る牌を選べるようになったら呼ぶ。allowed=切れる牌(nullなら全部)、base=案内の文(nullなら文は出さない) */
+  show(allowed,base,canTsumo){
+    const seq=++this.seq;
+    this.ask={allowed,base,canTsumo};this.k=null;this.mark();
+    if(!UI.hint||UI.autoPlay)return;
+    const at=msgSeq;
+    setTimeout(()=>{                       // 引いた牌を先に描かせる
+      if(seq!==this.seq)return;
+      const r=this.calc(allowed,canTsumo);
+      if(!r)return;
+      this.k=r.k;this.mark();
+      if(base!==null&&msgSeq===at)this.write(r);
+    },60);
+  },
+  calc(allowed,canTsumo){
+    const p=G.players[0];
+    if(!p||p.hand.length%3!==2)return null;
+    const n=shanten(countsOf(p.hand),p.melds.length);
+    if(n<0&&canTsumo)return {n,k:null};
+    const b=bestDiscard(p,allowed?[...new Set(p.hand)].filter(k=>!allowed.includes(k)):null,HINT_LV);
+    return {n,k:b.k,safe:b.sh>Math.max(n,0)&&G.players.some(q=>q.seat!==0&&q.riichi)};
+  },
+  /* 手元の欄にだけ書く。lastMsg(参加者へ配る文)には触らない */
+  write(r){
+    const el=document.getElementById('msg');
+    if(r.k===null){el.textContent='和了できます(「ツモ」を押す)';return;}
+    el.textContent=(r.n<0?'和了の形(役なし)':r.n===0?'あと1枚で和了(聴牌)':'和了まであと'+(r.n+1)+'枚')
+      +(r.safe?' / リーチに安全そうなのは':' / おすすめの打牌');
+    el.appendChild(tileDiv(r.k,'msgTile',this.red(r.k)));
+  },
+  red(k){const p=G.players[0];return redsOf(p).filter(x=>x===k).length===p.hand.filter(x=>x===k).length;},
+  /* 印は今ある要素に付けるだけ(手牌を作り直すと、押している牌の表示が消える) */
+  mark(){
+    const all=[...document.querySelectorAll('#hand .tile')];
+    for(const t of all)t.classList.remove('hintTile');
+    if(this.k===null)return;
+    const c=all.filter(t=>t._ok&&t._kind===this.k);
+    const t=c.filter(x=>!x._red).pop()||c.pop();   // 同じ牌なら、ふつうの牌・引いた牌のほう
+    if(t)t.classList.add('hintTile');
+  },
+  end(){this.seq++;this.ask=null;if(this.k!==null){this.k=null;this.mark();}},
+  /* 設定を切り替えたとき */
+  toggle(){
+    const a=this.ask;
+    if(!a)return;
+    if(!UI.hint&&a.base!==null)setMsg(a.base);
+    this.show(a.allowed,a.base,a.canTsumo);
+  },
+};
 function fieldVisibleCount(k){
   // 河・副露・ドラ表示牌に見えている同種牌の枚数
   let n=0;
@@ -3613,10 +3733,11 @@ function fieldVisibleCount(k){
   return n;
 }
 let handClickFn=null, handAllowed=null, handGlow=false;
-function setHandClickable(fn,allowed,glow){handClickFn=fn;handAllowed=allowed||null;handGlow=!!glow;renderHand();}
+function setHandClickable(fn,allowed,glow){handClickFn=fn;handAllowed=allowed||null;handGlow=!!glow;if(!fn)HINT.end();renderHand();}
 
 function render(){
   if(!G.players||!G.players.length)return; // 対局開始前は描画しない
+  MOTION.scan();
   renderHand();renderOpponents();renderRivers();renderCenter();updateHandNote();
   NET.pushStates();
 }
@@ -3717,13 +3838,15 @@ function renderHand(){
     }
     wrap.appendChild(d);
     el.appendChild(wrap);
+    if(isDrawn)MOTION.play(wrap,'draw0',p.hand.length-1,'translateY(-45%)',160);   // 横には動かさない(指の下の牌の判定が変わる)
   };
   for(const [k,red] of withRed(disp,reds))make(k,false,red);
   if(drawn!==null)make(drawn,true,drawnRed);
 
   const mm=document.getElementById('myMelds');
   mm.innerHTML='';
-  for(const m of p.melds)mm.appendChild(meldDiv(m));
+  p.melds.forEach((m,i)=>MOTION.play(mm.appendChild(meldDiv(m)),'meld0',i,'translateY(-70%)',220));
+  HINT.mark();
 }
 function meldDiv(m){
   const g=document.createElement('div');
@@ -3784,11 +3907,11 @@ function renderOpponents(){
     nm.onclick=(()=>{const se=s;return ev=>{ev.stopPropagation();showPersona(se);};})();
     el.appendChild(nm);
     const n=p.hand.length;
-    for(let i=0;i<n;i++)el.appendChild(tileDiv(null));
+    for(let i=0;i<n;i++)MOTION.play(el.appendChild(tileDiv(null)),'draw'+s,i,s===2?'translateY(60%)':'translateY(-60%)',160);
     if(p.melds.length){
       const mw=document.createElement('div');
       mw.className='oppMelds';
-      for(const m of p.melds)mw.appendChild(meldDiv(m));
+      p.melds.forEach((m,i)=>MOTION.play(mw.appendChild(meldDiv(m)),'meld'+s,i,s===2?'translateY(90%)':'translateY(-90%)',220));
       el.appendChild(mw);
     }
   }
@@ -3805,7 +3928,8 @@ function renderRivers(){
       if(d.riichiDecl)extra='riichiTile';
       else if(d.tsumogiri)extra='tsumogiriTile';
       if(callHilite&&callHilite.seat===s&&callHilite.idx===i)extra+=' callTarget';
-      el.appendChild(tileDiv(d.k,extra.trim(),d.red));
+      // 河は席ごとに回してあるので、下(+Y)がいつもその人の側
+      MOTION.play(el.appendChild(tileDiv(d.k,extra.trim(),d.red)),'disc'+s,i,'translateY(150%)',150,d.riichiDecl?'rotate(90deg)':'');
     });
   }
 }
@@ -3828,6 +3952,8 @@ function renderCenter(){
       +(s===0?' '+p.name:'')+'</span>'
       +'<span>'+p.score+'</span>'
       +(p.riichi?'<span class="riichiStick"></span>':'');
+    if(p.riichi)MOTION.play(el.querySelector('.riichiStick'),'riichi'+s,0,
+      ['translateY(22px)','translateX(22px)','translateY(-22px)','translateX(-22px)'][s],260);
   }
 }
 let lastMsg='', msgSeq=0, msgTimer=null;
@@ -4105,7 +4231,7 @@ async function showFinalOverlay(){
    LAN対戦(第1段階): ホスト画面が進行を持ち、サーバーは中継のみ
    ============================================================ */
 let renderLobby=null, showLobbyClient=null, syncCpuUI=null, setAutoPlay=null,
-    syncProUI=null, proOpen=null, guestPromoShow=null, syncSpeedUI=null, syncRules=null;
+    syncProUI=null, proOpen=null, guestPromoShow=null, syncSpeedUI=null, syncRules=null, syncNoCall=null;
 /* Google Playの公開URL(公開後に設定するとバナーからリンクする) */
 const PLAY_URL='';
 /* 汎用の1行入力ダイアログ(名前・PINなど) */
@@ -4255,7 +4381,7 @@ const NET={
     if(this.mode==='host'&&typeof renderLobby==='function')renderLobby(names);
   },
   beginGame(){
-    this.started=true;
+    this.started=true;G.lastVoice=null;   // 前の部屋の声を、次の参加者に聞かせない
     SEATS=['local','cpu','cpu','cpu'];
     SEATNAMES=[this.hostName,null,null,null];
     for(const c of this.clients.values()){SEATS[c.seat]='remote';SEATNAMES[c.seat]=c.name;}
@@ -4310,7 +4436,7 @@ const NET={
 function buildStateFor(seat){
   return {t:'state',seat,
     voice:G.lastVoice||null,len:GAME_LENGTH,rules:RULES,
-    kyoku:shownKyoku(),honba:G.honba,sticks:G.sticks,wallN:G.wall.length,
+    kyoku:G.kyoku,honba:G.honba,sticks:G.sticks,wallN:G.wall.length,
     doraInds:G.doraInds,doraRed:G.doraRed,dealer:G.dealer,turn:G.turn,msg:lastMsg,
     players:G.players.map(p=>({name:p.name,score:p.score,riichi:p.riichi,
       disc:p.disc,cut:p.cut,melds:p.melds,handN:p.hand.length,
@@ -4342,7 +4468,8 @@ const CLIENT={
       case 'notice':document.getElementById('msg').textContent=m.text||'';break;
       case 'start':
         this.active=true;
-        this.table=null;
+        this.table=this.lastState=null;
+        MOTION.reset();
         SND.play('game');
         document.getElementById('lobbyOverlay').classList.add('hidden');
         document.getElementById('startScreen').classList.add('hidden');
@@ -4372,12 +4499,14 @@ const CLIENT={
         const disp=(st.voice.s-st.seat+4)%4;      // 自分視点の席に変換
         SEAT_VOICE[disp]=st.voice.v;              // ホストと同じ声を使う
         SND.voice(st.voice.w,disp);
+        if(disp===0&&/^(ロン|ツモ)$/.test(st.voice.w))VIB.buzz('win');
       }
     }catch(e){}
-    this.lastState=st;
     this.table=st.rules&&typeof st.rules==='object'?{len:st.len,rules:st.rules}:null;   // ルール説明に出すだけ。古いホストは送ってこない
     const my=st.seat;
     G.kyoku=st.kyoku;G.honba=st.honba;G.sticks=st.sticks;
+    if(!this.lastState||st.wallN>this.lastState.wallN)resetNoCall();   // 山が増えたら次の局
+    this.lastState=st;
     G.wall=new Array(st.wallN);G.doraInds=st.doraInds;G.uraInds=[];G.doraRed=st.doraRed||[];G.uraRed=[];
     G.dealer=(st.dealer-my+4)%4;G.turn=(st.turn-my+4)%4;
     G.players=[0,1,2,3].map(d=>{
@@ -4457,7 +4586,7 @@ const CLIENT={
     document.getElementById('lobbyOverlay').classList.add('hidden');
     document.getElementById('overlay').classList.add('hidden');
     clearActions();
-    AUTO.turn=AUTO.call=null;IDLE.end();abortAllInputs();
+    AUTO.turn=AUTO.call=AUTO.pass=null;IDLE.end();abortAllInputs();
     callHilite=null;noYakuFlag=false;setHandClickable(null);   // 前の部屋の問い合わせに、次の部屋で答えない
     document.getElementById('startScreen').classList.remove('hidden');
     SND.play('title');
@@ -4819,6 +4948,9 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       '局の<b>結果画面</b>は既定で10秒後に自動で次へ進む(ボタンに残り秒が表示され、画面を触ると自動送りは止まる)。秒数は設定で変更できる。終局の順位表は自動で進まない。',
       '<b>CPU自動</b>を押すと、自分の手番と鳴きの判断もCPUが行う(観戦のように眺められる。もう一度押すと手動に戻る)。このときの<b>自分の強さ</b>は設定で選び、卓の上部に現在の設定が表示される。',
       '対局中に閉じても<b>途中から再開</b>できる(タイトルの「前回の続きから」)。成績は自動で集計される。',
+      '<b>鳴きなし</b>を押すと、その局はポン・チー・カンを聞かずに見送る(ロンは聞く。次の局で元に戻る)。',
+      'メニューの<b>打牌のヒント</b>を入れると、自分の番に「和了まであと何枚」とおすすめの1枚(牌の下の緑の線)が出る。役があるかは見ていない。',
+      '<b>牌の動き</b>と<b>振動</b>はメニューで切れる。スマホの「アニメーションを減らす」設定のときも牌は動かない。',
       'メニューの<b>進行速度</b>でCPUの手番の速さを等速/倍速に切り替えられる。',
     ]],
   ];
@@ -4830,7 +4962,8 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       const yn=v=>v?'あり':'なし';
       const tb=CLIENT.active?CLIENT.table:null,RU=tb?tb.rules:RULES,LEN=tb?tb.len:GAME_LENGTH;   // 参加中はホストの卓の決まり
       rh+='<div class="ykSec">現在の設定</div>';
-      if(CLIENT.active&&!tb)rh+='<div class="ruleItem">ホストのアプリが古いため、卓の設定を表示できません。</div>';
+      if(CLIENT.active&&!tb)rh+='<div class="ruleItem">'+(CLIENT.lastState?'ホストのアプリが古いため、卓の設定を表示できません。'
+        :'卓の設定は、配牌が終わると表示されます。')+'</div>';
       else{
       rh+='<div class="ruleItem">対局: <b>'+(LEN===8?'半荘戦(東1〜南4局)':'東風戦(東1〜4局)')+'</b>'
         +' / CPUの強さ: <b>'+({easy:'甘い',normal:'標準',hard:'手強い'}[UI.cpuLevel]||'標準')+'</b></div>';
@@ -5212,6 +5345,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   function abortGame(){
     SESSION++;               // 進行中のsleepを全て無効化
     abortAllInputs();        // 入力待ちのプロミスをrejectし、古いループを完全に解放
+    AUTO.turn=AUTO.call=AUTO.pass=null;   // 残すと、次の対局で押したときに古い問いへ答える
     IDLE.end();
     if(msgTimer){clearTimeout(msgTimer);msgTimer=null;}
     if(resultCd)resultCd.stop();
@@ -5426,6 +5560,30 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     };
   }
 
+  // 動き・振動・ヒント・鳴きなし
+  {
+    const bind=(id,key,after)=>{
+      const el=document.getElementById(id);
+      el.checked=!!UI[key];
+      el.onchange=()=>{UI[key]=el.checked;if(after)after();};
+    };
+    bind('ckMotion','motion');
+    bind('ckVib','vib',()=>{if(UI.vib&&VIB.can())navigator.vibrate(40);});   // 入れたら試しに震わせる
+    const room=()=>document.body.classList.toggle('hintOn',UI.hint);
+    bind('ckHint','hint',()=>{room();HINT.toggle();});
+    room();
+    if(!VIB.can())document.getElementById('vibRow').style.display='none';
+    const btn=document.getElementById('noCallToggle');
+    syncNoCall=()=>btn.classList.toggle('on',!!UI.noCall);
+    btn.onclick=()=>{
+      UI.noCall=!UI.noCall;syncNoCall();
+      if(!UI.noCall)return;
+      if(AUTO.pass)AUTO.pass();           // 聞かれている最中なら、その問いも見送る
+      if(!AUTO.turn&&!AUTO.call)setMsgTemp('鳴きなし: この局はポン・チー・カンを見送ります',0,true);
+    };
+    syncNoCall();
+  }
+
   // 強さの設定(相手CPU / 自分)はどちらもメニューで選び、卓上には現在の設定を表示する
   {
     const LVNAME={easy:'甘い',normal:'標準',hard:'手強い'};
@@ -5461,7 +5619,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
         IDLE.end();
         // 入力待ちだった判断はその場でCPUに引き継ぐ
         const t=AUTO.turn,c=AUTO.call;
-        AUTO.turn=null;AUTO.call=null;
+        AUTO.turn=AUTO.call=AUTO.pass=null;
         if(c)c();else if(t)t();
         setMsgTemp(reason==='idle'
           ?'操作がないためCPU自動に切り替えました'

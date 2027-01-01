@@ -67,11 +67,14 @@ const until = async (what, f) => {
   await host.click('#ckAka');
   await host.click('#faceTxt');
   await host.click('#spd2');
+  for (const id of ['ckMotion', 'ckVib', 'ckHint']) await host.click('#' + id);
+  await host.evaluate(() => document.getElementById('noCallToggle').click());   // 鳴きなしは残さない
   await host.evaluate(() => { const v = document.getElementById('volBgm'); v.value = '20'; v.dispatchEvent(new Event('change', { bubbles: true })); });
   await host.reload();
   assert.deepEqual(await host.evaluate(() => [RULES.kiriage, document.getElementById('ckKiriage').checked, RULES.aka, document.getElementById('ckAka').checked, TILE_FACE,
-    document.getElementById('faceTxt').classList.contains('on'), SPEED, UI.volBgm, document.getElementById('volBgm').value]),
-  [true, true, false, false, 'text', true, 2, .2, '20']);
+    document.getElementById('faceTxt').classList.contains('on'), SPEED, UI.volBgm, document.getElementById('volBgm').value,
+    UI.motion, UI.vib, UI.hint, document.getElementById('ckHint').checked, document.body.classList.contains('hintOn'), UI.noCall]),
+  [true, true, false, false, 'text', true, 2, .2, '20', false, false, true, true, true, false]);
   await host.evaluate(() => { localStorage.setItem('mahjongPrefs_v1', '{"ui":{"cpuLevel":"x","volSfx":"a","myVoice":5},"rules":3}'); });
   await host.reload();
   assert.deepEqual(await host.evaluate(() => [UI.cpuLevel, UI.volSfx, UI.myVoice, RULES.kiriage, RULES.aka]), ['normal', .85, 'ym', false, true]);
@@ -232,6 +235,17 @@ const until = async (what, f) => {
     return got;
   }), ['', '', '', 'CPU壱 ポン']);
   step('ホストの手の内は参加者に届かない');
+
+  // 参加者の「鳴きなし」: ポンの問いには画面に出さずに見送りを返し、ロンは聞く
+  await guest.evaluate(() => { UI.autoPlay = false; UI.noCall = true; });
+  const ask = opts => host.evaluate(opts => Promise.race([
+    NET.askCall(SEATS.indexOf('remote'), { opts, kind: 5, from: 0, chis: [], chankan: false }),
+    new Promise(r => setTimeout(r, 1500, '聞いている')),
+  ]), opts);
+  assert.equal(await ask(['ポン']), null);
+  assert.equal(await ask(['ロン', 'ポン']), '聞いている');
+  await guest.evaluate(() => { if (AUTO.call) AUTO.call(); });
+  step('参加者の鳴きなし');
 
   await host.evaluate(() => SND.voice('リーチ', 0));
   await until('読み上げ', () => log.includes('APP /app/say {t=リーチ'));

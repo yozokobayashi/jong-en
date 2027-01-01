@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 画面の中の navigator.vibrate が使う。無いと黙って震えない（利用者への確認は出ない） -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <queries>
         <intent>

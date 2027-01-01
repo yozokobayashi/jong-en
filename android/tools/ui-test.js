@@ -1,0 +1,89 @@
+// 画面の中の細かい振る舞い（牌の動き・ヒント・鳴きなし・参加者の側）を、サーバーなしで index.html を直接開いて確かめる。
+//   node android/tools/ui-test.js
+const { chromium } = require('playwright'),assert=require('assert');const F='file://'+require('path').join(__dirname,'../../index.html');
+const ok=m=>console.log('ok  '+m);
+(async()=>{const b=await chromium.launch();const errs=[];
+const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{width:393,height:830},hasTouch:true},o));const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));
+ await p.goto(F);await p.evaluate(()=>{document.getElementById('startScreen').classList.add('hidden');window.__vib=[];navigator.vibrate=x=>{__vib.push([].concat(x).join());return true;};
+  window.run=()=>document.getAnimations().filter(a=>!(a instanceof CSSAnimation)&&!(a instanceof CSSTransition)&&a.playState==='running').map(a=>a.effect.target);
+  window.deal=()=>{newGame();G.dealer=0;startHand();MOTION.reset();render();};
+  window.draw=s=>{const p=G.players[s],t=G.wall.shift();p.drawn=gainTile(p,t);p.drawnRed=t>33;G.turn=s;render();};
+  window.cut=(s,k)=>{const p=G.players[s];takeTile(p,k);p.cut.push(k);p.disc.push({k});p.drawn=null;render();};
+ });return p;};
+ let p=await open();
+ // 1 動き
+ assert.deepEqual(await p.evaluate(async()=>{const r=[];deal();r.push(run().length);
+  draw(0);r.push(run().map(e=>e.className).join());
+  const t0=MOTION.at.draw0.t;await new Promise(f=>setTimeout(f,60));render();renderHand();
+  const a=document.getAnimations().find(a=>a.effect.target.className.includes('drawnGap'));
+  r.push(MOTION.at.draw0.t===t0,a.currentTime>=55,run().length);
+  await new Promise(f=>setTimeout(f,200));render();r.push(run().length);return r;}),[0,'hT drawnGap',true,true,1,0]);
+ assert.deepEqual(await p.evaluate(()=>{const r=[];deal();draw(1);cut(1,G.players[1].hand[0]);cut(1,G.players[1].hand[0]);r.push(run().filter(e=>e.closest('#rv1')).length);
+  const k=G.players[1].disc.pop().k;const q=G.players[2];q.hand.splice(0,2);q.melds.push({type:'pon',tiles:[k,k,k],base:k,from:1});render();
+  r.push(run().filter(e=>e.closest('.river')).length,run().filter(e=>e.className==='meldGroup').length);
+  MOTION.at={};G.players[3].riichi=true;render();r.push(run().map(e=>e.className).join());
+  MOTION.at={};G.players[1].hand.push(5);render();r.push(run().length);   // ロン
+  draw(0);UI.motion=false;render();r.push(run().length);UI.motion=true;
+  startHand();render();r.push(run().length);return r;}),[1,0,1,'riichiStick',0,0,0]);
+ p=await open({reducedMotion:'reduce'});assert.equal(await p.evaluate(()=>{deal();draw(0);return run().length;}),0);
+ ok('牌の動き');
+ p=await open();
+ // 押している牌の選択が動きとヒントで失われない
+ assert.deepEqual(await p.evaluate(async()=>{deal();UI.hint=true;const me=G.players[0];
+  me.hand=[1,2,3,4,10,11,13,13,20,21,22];me.red=[13];me.melds=[{type:'pon',tiles:[31,31,31],base:31,from:1}];G.turn=0;me.hand.pop();render();G.wall.unshift(22);draw(0);
+  window.got=null;humanTurnUI(turnOptions(me,22,false)).then(v=>got=v);
+  const t=document.querySelector('#hand .tile'),b=t.getBoundingClientRect();
+  t.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:b.left+5,clientY:b.top+5,pointerId:1}));
+  const held=document.querySelector('#hand .held');
+  await new Promise(f=>setTimeout(f,150));
+  const r=[held===document.querySelector('#hand .held'),!!document.querySelector('.hintTile'),/おすすめ/.test(document.getElementById('msg').innerText),lastMsg,buildStateFor(1).msg];
+  document.getElementById('hand').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,clientX:b.left+5,clientY:b.top-60,pointerId:1}));
+  await new Promise(f=>setTimeout(f,10));r.push(got&&got.type,got&&got.k,!!document.querySelector('.hintTile'),__vib.join('/'));return r;}),[true,true,true,'','','discard',1,false,'40']);
+ // ヒントはリーチ選択中・ツモ和了・設定の入り切り
+ assert.deepEqual(await p.evaluate(async()=>{const w=()=>new Promise(f=>setTimeout(f,90)),msg=()=>document.getElementById('msg').innerText.replace(/\s+/g,' ');
+  const r=[];deal();const me=G.players[0];me.hand=[1,2,3,4,5,6,10,11,12,20,21,22,30,8].sort((a,b)=>a-b);me.red=[];me.drawn=8;G.turn=0;render();
+  humanTurnUI(turnOptions(me,8,false)).catch(()=>{});await w();r.push(msg().slice(0,12).trim());
+  [...document.querySelectorAll('.abtn')].find(b=>b.textContent==='リーチ').click();await w();r.push(/光っている/.test(msg()),!!document.querySelector('.hintTile.riichiOk'));
+  [...document.querySelectorAll('.abtn')].find(b=>b.textContent==='リーチ取消').click();
+  const c=document.getElementById('ckHint');UI.hint=false;c.onchange&&(c.checked=false,c.onchange());r.push(/あなたの番/.test(msg()),!!document.querySelector('.hintTile'));
+  c.checked=true;c.onchange();await w();r.push(!!document.querySelector('.hintTile'));
+  setHandClickable(null);clearActions();me.hand=[1,2,3,4,5,6,10,11,12,20,21,22,30,30];me.drawn=30;me.disc=[{k:0}];render();humanTurnUI(turnOptions(me,30,false)).catch(()=>{});await w();r.push(msg(),!!document.querySelector('.hintTile'));
+  return r;}),['あと1枚で和了(聴牌)',true,true,true,false,true,'和了できます(「ツモ」を押す)',false]);
+ ok('打牌のヒント');
+ // 3 鳴きなし
+ p=await open();
+ assert.deepEqual(await p.evaluate(async()=>{const btn=()=>[...document.querySelectorAll('.abtn')].map(b=>b.textContent).join();const r=[];deal();const q=G.players[1];q.disc.push({k:5});render();
+  const b=document.getElementById('noCallToggle');
+  let x=humanCallPrompt(['ポン','チー'],5,1);r.push(btn(),__vib.pop());b.click();r.push(await x,btn(),AUTO.call,AUTO.pass);   // 聞かれている最中に押す
+  r.push(await humanCallPrompt(['カン','ポン'],5,1),__vib.length);
+  x=humanCallPrompt(['ロン','ポン'],5,1);r.push(btn(),__vib.pop(),AUTO.pass);[...document.querySelectorAll('.abtn')][0].click();r.push(await x);
+  startHand();r.push(UI.noCall,b.classList.contains('on'));
+  x=humanCallPrompt(['ロン','ポン'],5,1);b.click();r.push(btn());AUTO.call();await x;
+  return r;}),['ポン,チー,スルー','40,60,40',null,'',null,null,null,0,'ロン,スルー','40,60,40',null,'ロン',false,false,'ロン,ポン,スルー']);
+ ok('鳴きなし');
+ // 5b
+ assert.deepEqual(await p.evaluate(()=>{deal();GAME_LENGTH=4;G.kyoku=4;G.dealer=3;G.honba=2;G.lastWasDraw=false;advanceRound(false);render();
+  return [G.over,roundLabel(),G.dealer,document.getElementById('subInfo').textContent,document.getElementById('sc3').innerText[0],buildStateFor(1).kyoku,buildStateFor(1).honba];}),[true,'東4局',3,'2本場 / 供託0','東',4,2]);
+ ok('終局後の親と本場');
+ // 参加者
+ p=await open();
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],sent=[];NET.mode='client';NET.send=o=>sent.push(o);CLIENT.mySeat=1;
+  const rule=()=>{document.getElementById('menuRule').click();const s=document.getElementById('ruleScroll').innerText;document.getElementById('ruleClose').click();return /古い/.test(s)?'古い':/配牌が終わると/.test(s)?'待ち':/赤ドラ: あり/.test(s)?'卓':'?';};
+  CLIENT.onMsg({t:'start'});r.push(rule());
+  const mk=(wallN,hand,drawn,disc,o)=>Object.assign({t:'state',seat:1,len:4,rules:RULES,kyoku:1,honba:0,sticks:0,wallN,doraInds:[3],doraRed:[false],dealer:0,turn:1,msg:'',
+   players:[0,1,2,3].map(i=>({name:'n'+i,score:25000,riichi:false,disc:disc[i]||[],cut:(disc[i]||[]).map(d=>d.k),melds:[],handN:i===1?hand.length:13,ai:null})),myHand:hand,myDrawn:drawn,myRed:[],myDrawnRed:false,myFuriten:[false,false]},o);
+  const h=[0,0,5,5,9,10,11,20,21,22,27,28,30];
+  const st=mk(70,h,null,{});CLIENT.onMsg(st);r.push(run().length,rule());
+  CLIENT.onMsg(mk(69,h.concat(8),8,{}));r.push(run().map(e=>e.className).join());CLIENT.onMsg(mk(69,h.concat(8),8,{}));r.push(run().length);
+  await new Promise(f=>setTimeout(f,200));
+  CLIENT.onMsg(mk(68,h,null,{0:[{k:5}]}));r.push(run().filter(e=>e.closest('#rv3')).length);
+  document.getElementById('noCallToggle').click();__vib.length=0;
+  CLIENT.onMsg({t:'ask',kind:'call',token:7,payload:{opts:['ポン'],kind:5,from:0,chis:[],chankan:false}});await new Promise(f=>setTimeout(f,5));r.push(JSON.stringify(sent.pop()),__vib.length,UI.noCall);
+  CLIENT.onMsg(mk(67,h,null,{0:[{k:5}]},{voice:{w:'ロン',s:1,v:'ym',n:3}}));r.push(__vib.join('/'));
+  CLIENT.onMsg(mk(67,h,null,{0:[{k:5}]},{voice:{w:'ロン',s:0,v:'ym',n:4}}));r.push(__vib.length);
+  CLIENT.onMsg(mk(70,h,null,{}));r.push(UI.noCall,run().length);
+  CLIENT.onMsg(mk(69,h,null,{},{rules:undefined}));r.push(rule());
+  return r;}),['待ち',0,'卓','hT drawnGap',1,1,'{"t":"act","token":7,"action":null}',0,true,'60,60,120',1,false,0,'古い']);
+ ok('参加者の側');
+ assert.deepEqual(errs,[]);await b.close();
+})().catch(e=>{console.error(e);process.exit(1);});

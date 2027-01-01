@@ -13,7 +13,7 @@ vm.runInContext(src + `
 ;render=()=>{};setMsg=()=>{};setMsgTemp=()=>{};
 showWinOverlay=async()=>{};showRyuukyokuOverlay=async(t,tr,n)=>{API.nagashi=n;};showAbortiveOverlay=async()=>{};
 var API={G,RULES,UI,SAVE,evaluateWin,basePoints,limitName,newGame,playHand,handleRyuukyoku,advanceRound,ranking,
-  kindOf,redsOf,akaOf,takeTile,withRed,validateTurnAction,startHand,isFuriten,furitenReason,notePassed,canRonOn,isTenpai,setSeats:s=>{SEATS=s;},setLen:n=>{GAME_LENGTH=n;}};`, ctx);
+  kindOf,redsOf,akaOf,takeTile,withRed,validateTurnAction,startHand,isFuriten,furitenReason,notePassed,canRonOn,isTenpai,resolveCalls,setSeats:s=>{SEATS=s;},setLen:n=>{GAME_LENGTH=n;}};`, ctx);
 const A = ctx.API, G = A.G;
 const ok = m => console.log('ok  ' + m);
 
@@ -176,9 +176,10 @@ const discard = (p, s) => { for (const k of T(s)) { p.cut.push(k); p.disc.push({
   }
   {
     const end = (scores, keep, abort) => {
-      table(); A.setLen(4); G.kyoku = 4; G.dealer = 3; G.over = false; G.lastWasDraw = false;
+      table(); A.setLen(4); G.kyoku = 4; G.dealer = 3; G.honba = 2; G.over = false; G.lastWasDraw = false;
       G.players.forEach((q, i) => { q.score = scores[i]; });
       A.advanceRound(keep, abort);
+      if (G.over) assert.deepEqual([G.kyoku, G.dealer, G.honba], [4, 3, 2]);   // 終局したら、最後に打った局のまま
       return G.over;
     };
     assert.equal(end([24000, 24000, 24000, 28000], true), true);
@@ -190,6 +191,24 @@ const discard = (p, s) => { for (const k of T(s)) { p.cut.push(k); p.disc.push({
     assert.equal(end([24000, 24000, 24000, 28000], true), false);
     A.RULES.agariyame = true;
     ok('終局の条件と順位');
+  }
+  {
+    // 鳴きなし: ポンは聞かずに見送り（CPU 自動でも）、見送りのフリテンは今までどおり。ロンは残る
+    const go = async (noCall, autoPlay, hand, tile) => {
+      const p = table();
+      A.setSeats(['local', 'cpu', 'cpu', 'cpu']); A.UI.noCall = noCall; A.UI.autoPlay = autoPlay;
+      p[0].hand = T(hand); p[0].ai = null; G.wall = Array(20).fill(0);
+      const k = T(tile)[0], c = await A.resolveCalls(1, k, false);
+      if (!c || c.type !== 'ron') A.notePassed(1, k);
+      return [c && c.type, p[0].tempFuriten];
+    };
+    assert.deepEqual(await go(false, true, '147m258p369s7712z', '7z'), ['pon', false]);
+    assert.deepEqual(await go(true, true, '147m258p369s7712z', '7z'), [null, false]);
+    assert.deepEqual(await go(true, false, '147m258p369s7712z', '7z'), [null, false]);   // 画面に触らずに返る（ここには document が無い）
+    assert.deepEqual(await go(true, false, '123m456p11199s99m', '9s'), [null, true]);    // 役なしの和了形を見送った
+    assert.deepEqual(await go(true, true, '234m456p678s5588p', '8p'), ['ron', false]);
+    A.UI.noCall = A.UI.autoPlay = false;
+    ok('鳴きなし');
   }
 
   // CPU 4 人で通す。毎手番、牌が各種 4 枚・点棒の合計が 10 万点であること
