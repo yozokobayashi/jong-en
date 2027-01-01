@@ -49,6 +49,13 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   c.checked=true;c.onchange();await w();r.push(!!document.querySelector('.hintTile'));
   setHandClickable(null);clearActions();me.hand=[1,2,3,4,5,6,10,11,12,20,21,22,30,30];me.drawn=30;me.disc=[{k:0}];render();humanTurnUI(turnOptions(me,30,false)).catch(()=>{});await w();r.push(msg(),!!document.querySelector('.hintTile'));
   return r;}),['あと1枚で和了(聴牌)',true,true,true,false,true,'和了できます(「ツモ」を押す)',false]);
+ // 鳴いた直後: 喰い替えで切れない牌は数に入れない・和了形でも「役なし」とは言わない
+ assert.deepEqual(await p.evaluate(()=>{deal();const me=G.players[0],r=[];me.drawn=null;me.red=[];
+  const text=(hand,melds,allowed)=>{me.hand=hand;me.melds=melds;HINT.write(HINT.calc(allowed,false));return document.getElementById('msg').innerText.split(' / ')[0];};
+  const h=[2,10,10,11,12,13,15,16,17,20,20];
+  r.push(text(h,[{type:'chi',tiles:[3,4,5],base:3,from:3}],h.filter(k=>k!==2)),text(h,[{type:'chi',tiles:[3,4,5],base:3,from:3}],null));
+  r.push(text([1,2,3,10,11,12,20,21,22,30,30],[{type:'pon',tiles:[33,33,33],base:33,from:1}],null));
+  return r;}),['和了まであと2枚','あと1枚で和了(聴牌)','和了の形(鳴いた直後は和了できません)']);
  ok('打牌のヒント');
  // 3 鳴きなし
  p=await open();
@@ -60,6 +67,13 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   startHand();r.push(UI.noCall,b.classList.contains('on'));
   x=humanCallPrompt(['ロン','ポン'],5,1);b.click();r.push(btn());AUTO.call();await x;
   return r;}),['ポン,チー,スルー','40,60,40',null,'',null,null,null,0,'ロン,スルー','40,60,40',null,'ロン',false,false,'ロン,ポン,スルー']);
+ // ホストのやり直しで残った古い問いは、次の番・次の問いで答えない
+ assert.deepEqual(await p.evaluate(async()=>{const btn=()=>[...document.querySelectorAll('.abtn')].map(b=>b.textContent).join(),b=document.getElementById('noCallToggle'),r=[];
+  deal();UI.noCall=false;const q=G.players[1],me=G.players[0];q.disc.push({k:5});
+  humanCallPrompt(['ポン'],5,1).catch(()=>{});clearActions();humanCallPrompt(['ロン','ポン'],5,1).catch(()=>{});b.click();r.push(btn());
+  UI.noCall=false;clearActions();humanCallPrompt(['ポン'],5,1).catch(()=>{});clearActions();
+  me.hand=[1,2,3,4,5,6,10,11,12,20,21,22,30,30];me.red=[];me.drawn=30;me.disc=[{k:0}];render();humanTurnUI(turnOptions(me,30,false)).catch(()=>{});b.click();r.push(/ツモ/.test(btn()));
+  UI.noCall=false;abortAllInputs();clearActions();return r;}),['ロン,ポン,スルー',true]);
  ok('鳴きなし');
  // 5b
  assert.deepEqual(await p.evaluate(()=>{deal();GAME_LENGTH=4;G.kyoku=4;G.dealer=3;G.honba=2;G.lastWasDraw=false;advanceRound(false);render();

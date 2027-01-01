@@ -2798,6 +2798,7 @@ async function humanTurn(p,drawn,isRinshan){
 // 手番の入力UI(ホストのローカル席・参加者画面で共用)
 async function humanTurnUI(opt){
   const drawn=opt.drawn;
+  AUTO.call=AUTO.pass=null;             // ホストのやり直しなどで残った古い鳴きの問いに答えない
   if(drawn!==null)VIB.buzz('turn');     // 自分で鳴いた直後は震わせない
   if(opt.riichiLocked){
     noYakuFlag=false;updateHandNote();
@@ -2887,7 +2888,7 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
   try{
     return await waitInput(res=>{
       const done=v=>{clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
-      if(!opts.includes('ロン'))AUTO.pass=()=>done(null);
+      AUTO.pass=opts.includes('ロン')?null:()=>done(null);
       for(const o of opts)addBtn(o,o==='ロン'?'red':'',()=>done(o));
       addBtn('スルー','gray',()=>done(null));
       // CPUモードに切り替えたときはCPUの判断で応答する
@@ -3690,16 +3691,18 @@ const HINT={
   calc(allowed,canTsumo){
     const p=G.players[0];
     if(!p||p.hand.length%3!==2)return null;
-    const n=shanten(countsOf(p.hand),p.melds.length);
+    let n=shanten(countsOf(p.hand),p.melds.length);
     if(n<0&&canTsumo)return {n,k:null};
+    if(n>=0&&allowed)n=Math.min(...[...new Set(p.hand)].filter(k=>allowed.includes(k)).map(k=>{   // 切れない牌(喰い替え)は数えない
+      const c=countsOf(p.hand);c[k]--;return shanten(c,p.melds.length);}));
     const b=bestDiscard(p,allowed?[...new Set(p.hand)].filter(k=>!allowed.includes(k)):null,HINT_LV);
-    return {n,k:b.k,safe:b.sh>Math.max(n,0)&&G.players.some(q=>q.seat!==0&&q.riichi)};
+    return {n,k:b.k,called:p.drawn===null||p.drawn===undefined,safe:b.sh>Math.max(n,0)&&G.players.some(q=>q.seat!==0&&q.riichi)};
   },
   /* 手元の欄にだけ書く。lastMsg(参加者へ配る文)には触らない */
   write(r){
     const el=document.getElementById('msg');
     if(r.k===null){el.textContent='和了できます(「ツモ」を押す)';return;}
-    el.textContent=(r.n<0?'和了の形(役なし)':r.n===0?'あと1枚で和了(聴牌)':'和了まであと'+(r.n+1)+'枚')
+    el.textContent=(r.n<0?(r.called?'和了の形(鳴いた直後は和了できません)':'和了の形(役なし)'):r.n===0?'あと1枚で和了(聴牌)':'和了まであと'+(r.n+1)+'枚')
       +(r.safe?' / リーチに安全そうなのは':' / おすすめの打牌');
     el.appendChild(tileDiv(r.k,'msgTile',this.red(r.k)));
   },
