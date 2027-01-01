@@ -149,7 +149,7 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   CLIENT.showOverlayHtml('<h2>流局</h2><button class="btn" id="ovBtn">次へ</button>');r.push(SND.bgmName);render();r.push(SND.bgmName);ov.classList.add('hidden');set(-1);
   SND.play('end');set(1);SND.play('title');set(1);if(resultCd)resultCd.stop();
   // 直前の結果の秒読みで、終局の順位表を閉じない
-  CLIENT.showOverlayHtml('<h2>流局</h2><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);CLIENT.showOverlayHtml('<h2>終局</h2><table class="rankTable"></table><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);
+  NET.mode='client';CLIENT.showOverlayHtml('<h2>流局</h2><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);CLIENT.showOverlayHtml('<h2>終局</h2><table class="rankTable"></table><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);NET.mode='solo';
   G.players.forEach((p,i)=>p.riichi=keep[i]);ov.classList.toggle('hidden',hid);SND.play(was||'title');render();return r;}),
   ['game','riichi','riichi','game','game','game','end','title',true,false]);
  // 結果を先に閉じても次の局までリーチの曲へ戻さない / 再戦の参加者 / 続きからの再開 / 二重に隠しても戻る / 音の準備の失敗で描画を止めない
@@ -174,7 +174,19 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   const b=humanCallPrompt(['チー'],2,1).catch(()=>'中断');abortAllInputs();clearActions();setMsg('');r.push(await b,msg());
   NET.mode='client';const d=humanCallPrompt(['チー'],2,1);MSG_TEMP_MS=old;press('スルー');r.push(await d,msg());NET.mode=mode;G.players[1].disc=disc;render();return r;}),
   ['に鳴きますか','に鳴きますか','割り込み','に鳴きますか','チー','','組み合わせ',null,'','中断','',null,'']);
+ // 代打された参加者には、答えられない問いを残さない。ほかの席の代打なら問いへ戻す
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],w=ms=>new Promise(f=>setTimeout(f,ms)),msg=()=>document.getElementById('msg').textContent,n=()=>document.querySelectorAll('#actions .abtn').length,st=window.setTimeout,disc=G.players[1].disc;
+  NET.mode='client';G.players[1].disc=[{k:2}];window.setTimeout=(f,ms)=>st(f,ms===4000?100:ms);
+  humanCallPrompt(['チー'],2,1).catch(()=>{});CLIENT.onMsg({t:'notice',text:'B が無応答: CPUが代打します'});await w(250);r.push(/鳴きますか/.test(msg()),n());
+  CLIENT.onMsg({t:'notice',text:'応答がないためCPUが代打しています'});CLIENT.onMsg({t:'notice',text:'A が無応答: CPUが代打します'});await w(250);r.push(msg(),n());
+  window.setTimeout=st;setMsg('');NET.mode='solo';G.players[1].disc=disc;render();return r;}),[true,2,'A が無応答: CPUが代打します',0]);
  ok('鳴きの問い');
+ // 結果画面: 一人で打つときは待つ。CPU自動とLANは秒読み
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],ov=document.getElementById('overlay'),hid=ov.classList.contains('hidden'),h='<h2>流局</h2><button class="btn" id="ovBtn">次へ</button>';
+  const one=async()=>{const q=showOverlay(h,{auto:true});r.push(!!resultCd,document.getElementById('resFoot').textContent.trim());document.querySelector('#resFoot button').click();await q;};
+  UI.resultAuto=10;UI.autoPlay=false;NET.mode='solo';await one();UI.autoPlay=true;await one();UI.autoPlay=false;NET.mode='host';NET.started=true;await one();NET.started=false;NET.mode='solo';ov.classList.toggle('hidden',hid);return r;}),
+  [false,'次へ',true,'次へ (10)',true,'次へ (10)']);
+ ok('結果画面の自動送り');
  // 狭い画面で、札と帯が副露を隠さない
  for(const [w,h] of [[320,568],[360,640],[640,360],[393,830]]){
   const q=await open({viewport:{width:w,height:h}});

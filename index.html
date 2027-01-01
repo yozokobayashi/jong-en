@@ -1037,6 +1037,7 @@ details.scoreDetail sup{font-size:9px}
       <div class="menuCol">
         <div class="menuSec">結果画面の自動送り</div>
         <select id="selResultAuto" class="uiSelect"></select>
+        <div style="font-size:11px;color:#8b8468;padding:4px 2px 0">LAN対戦と「CPU自動」のときに働きます。一人で打つときは「次へ」を押すまで待ちます。</div>
         <div class="menuSec">LAN対戦: 無操作でCPU自動に切り替わるまで</div>
         <select id="selAutoTimeout" class="uiSelect"></select>
         <div style="font-size:11px;color:#8b8468;padding:4px 2px 0">切り替わった後の強さは標準です。一人のときは切り替わりません。</div>
@@ -4188,6 +4189,8 @@ function setMsgTile(pre,kind,post,red){
    ============================================================ */
 /* 結果画面の自動送り。ボタンの文字に残り秒を出し、0になったら押したことにする */
 let resultCd=null;
+/* 待たせる相手がいるLAN対戦と、打つのも任せている「CPU自動」のときだけ。一人で打つときは押すまで待つ */
+function resultSec(){return NET.mode==='client'||(NET.mode==='host'&&NET.started)||UI.autoPlay?UI.resultAuto||0:0;}
 function startBtnCountdown(btn,sec,onDone){
   if(resultCd)resultCd.stop();
   const base=btn.textContent;
@@ -4278,7 +4281,7 @@ function showOverlay(html,opt){
       b.onclick=()=>finish(b.id||'ovBtn');
     }
     // 局の結果画面は放置しても自動で進む(設定で秒数を変更/無効化できる)
-    const sec=(opt&&opt.auto)?(UI.resultAuto||0):0;
+    const sec=(opt&&opt.auto)?resultSec():0;
     if(sec>0&&btns.length){
       const primary=btns.find(b=>b&&b.id==='ovBtn')||btns[0];
       if(primary){
@@ -4687,6 +4690,9 @@ const CLIENT={
       case 'hostgone':this.exit('ホストが部屋を閉じました');break;
       case 'hist':if(m.e)HIST.add(m.e);break;
       case 'notice':
+        if(/CPUが代打しています/.test(m.text||'')){   // 自分の席あて。もう答えられない問いとボタンを片付ける
+          abortAllInputs();clearActions();setHandClickable(null);AUTO.turn=AUTO.call=AUTO.pass=null;IDLE.end();
+        }
         if(askMsg)setMsgTemp(m.text||'',4000,true);   // 選んでいる間なら、少し見せてから問いへ戻す
         else document.getElementById('msg').textContent=m.text||'';
         break;
@@ -4803,7 +4809,7 @@ const CLIENT={
       let cd=null;
       const close=()=>{if(cd)cd.stop();ov.classList.add('hidden');};
       b.onclick=close;
-      const sec=/rankTable/.test(html)?0:(UI.resultAuto||0);   // 終局の順位表は自動で閉じない
+      const sec=/rankTable/.test(html)?0:resultSec();   // 終局の順位表は自動で閉じない
       if(sec>0){
         cd=startBtnCountdown(b,sec,close);
         ov.addEventListener('pointerdown',()=>{if(cd){cd.stop();cd=null;}},{once:true});   // 読んでいる間は閉じない
@@ -4820,7 +4826,7 @@ const CLIENT={
     document.getElementById('lobbyOverlay').classList.add('hidden');
     document.getElementById('overlay').classList.add('hidden');
     clearActions();
-    AUTO.turn=AUTO.call=AUTO.pass=null;IDLE.end();abortAllInputs();
+    AUTO.turn=AUTO.call=AUTO.pass=null;IDLE.end();abortAllInputs();setMsg('');
     callHilite=null;noYakuFlag=false;setHandClickable(null);   // 前の部屋の問い合わせに、次の部屋で答えない
     document.getElementById('startScreen').classList.remove('hidden');
     SND.play('title');
@@ -5180,7 +5186,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       'CPUには<b>性格</b>(小役狙い/大役狙い、軽率/慎重、気まぐれ)がある。名前をタップすると打ち方の傾向が見られる。',
       '<b>相手CPUの強さ</b>はメニューで甘い/標準/手強いから選べる。手強い設定では守備を重視し、危険牌を避けてベタ降りもする。',
       '<b>LAN対戦</b>では、一定時間操作しないとCPU自動に切り替わる(寝落ち対策。強さは標準)。時間は設定で選べ、近づくとカウントダウンが出る。一人のときは切り替わらない。',
-      '局の<b>結果画面</b>は既定で10秒後に自動で次へ進む(ボタンに残り秒が表示され、画面を触ると自動送りは止まる)。秒数は設定で変更できる。終局の順位表は自動で進まない。',
+      '局の<b>結果画面</b>は、一人で打つときは「次へ」を押すまで待つ。LAN対戦と「CPU自動」のときは既定で10秒後に自動で次へ進む(ボタンに残り秒が表示され、画面を触ると自動送りは止まる)。秒数は設定で変更できる。終局の順位表は自動で進まない。',
       '<b>CPU自動</b>を押すと、自分の手番と鳴きの判断もCPUが行う(観戦のように眺められる。もう一度押すと手動に戻る)。このときの<b>自分の強さ</b>は設定で選び、卓の上部に現在の設定が表示される。',
       '対局中に閉じても<b>途中から再開</b>できる(タイトルの「前回の続きから」)。成績は自動で集計される。',
       '<b>鳴きなし</b>を押すと、その局はポン・チー・カンを聞かずに見送る(ロンは聞く。次の局で元に戻る)。',
