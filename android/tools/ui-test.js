@@ -143,6 +143,16 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   setAutoPlay(true);NET.close();r.push(UI.autoPlay);setAutoPlay(false);NET.mode='solo';
   const n=()=>document.querySelectorAll('#yakuOverlay .art').length;document.getElementById('facePat').click();r.push(n());document.getElementById('faceArt').click();r.push(n()===document.querySelectorAll('#yakuOverlay .tile[data-k]').length&&n()>100);return r;}),[false,false,false,true,0,true]);
  ok('無操作の切り替え');
+ // 曲: リーチがかかると替わり、結果が出るか次の局で戻る。対局の曲のほかには触らない
+ assert.deepEqual(await p.evaluate(()=>{const r=[],ov=document.getElementById('overlay'),hid=ov.classList.contains('hidden'),was=SND.bgmName,keep=G.players.map(p=>p.riichi);ov.classList.add('hidden');
+  const set=s=>{G.players.forEach((p,i)=>p.riichi=i===s);render();r.push(SND.bgmName);};SND.play('game');set(-1);set(2);set(0);
+  CLIENT.showOverlayHtml('<h2>流局</h2><button class="btn" id="ovBtn">次へ</button>');r.push(SND.bgmName);render();r.push(SND.bgmName);ov.classList.add('hidden');set(-1);
+  SND.play('end');set(1);SND.play('title');set(1);if(resultCd)resultCd.stop();
+  // 直前の結果の秒読みで、終局の順位表を閉じない
+  CLIENT.showOverlayHtml('<h2>流局</h2><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);CLIENT.showOverlayHtml('<h2>終局</h2><table class="rankTable"></table><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);
+  G.players.forEach((p,i)=>p.riichi=keep[i]);ov.classList.toggle('hidden',hid);SND.play(was||'title');render();return r;}),
+  ['game','riichi','riichi','game','game','game','end','title',true,false]);
+ ok('曲の切り替え');
  // 狭い画面で、札と帯が副露を隠さない
  for(const [w,h] of [[320,568],[360,640],[640,360],[393,830]]){
   const q=await open({viewport:{width:w,height:h}});
