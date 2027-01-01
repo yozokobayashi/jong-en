@@ -162,7 +162,10 @@ const until = async (what, f) => {
   assert.equal(await guest.evaluate(() => G.players[0].name), '子');
   assert(await guest.evaluate(() => G.players.slice(1).every(p => p.hand.every(x => x === 0))), 'ほかの人の手牌が届いている');
   await host.evaluate(() => { SPEED = 2; setAutoPlay(true); });
-  await until('参加者の番', () => guest.evaluate(() => G.turn === 0 && G.players[0].drawn !== null));
+  await until('参加者の番', () => guest.evaluate(() => {
+    if (AUTO.call) [...document.querySelectorAll('button')].find(b => /^(スルー|やめる)$/.test(b.textContent))?.click();   // 先に鳴きを聞かれたら見送る
+    return G.turn === 0 && G.players[0].drawn !== null;
+  }));
   await shot(host, 'host-game');
   await shot(guest, 'guest-game');
   // 赤ドラ: 他家が持っていることは届かず、本人は選んだほうを切れる
