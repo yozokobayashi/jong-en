@@ -161,7 +161,20 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   SND.init();const c=SND.ctx;if(c){SND.play('game');SND.pauseAll();SND.pauseAll();SND.resumeAll();r.push(!!SND.bgmTimer);const n=SND._newSong;SND._newSong=()=>{throw Error('x');};set(-1);set(2);SND._newSong=n;}
   G.players.forEach((p,i)=>p.riichi=keep[i]);ov.classList.toggle('hidden',hid);SND.play(was||'title');render();return r;}),
   ['game','riichi','game','game','riichi','game','riichi',true,'game','riichi']);
+ // リーチ中にタイトルへ戻るとき、対局の曲をはさまない
+ assert.deepEqual(await p.evaluate(()=>{const keep=G.players.map(p=>p.riichi),st=document.getElementById('startScreen'),hid=st.classList.contains('hidden'),log=[],f=SND.play;SND._calm=false;SND.play('game');G.players[1].riichi=true;render();
+  SND.play=function(n){log.push(n);return f.call(this,n);};document.getElementById('menuTitle').click();SND.play=f;st.classList.toggle('hidden',hid);G.players.forEach((p,i)=>p.riichi=keep[i]);return log;}),['title']);
  ok('曲の切り替え');
+ // 鳴きの問い: 先に出た一時メッセージの時計で消えず、割り込みの後も戻り、答えたら消える
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],w=ms=>new Promise(f=>setTimeout(f,ms)),msg=()=>document.getElementById('msg').textContent.replace(/^.*(に鳴きますか|組み合わせ|割り込み).*$/,'$1'),old=MSG_TEMP_MS,mode=NET.mode,disc=G.players[1].disc;
+  const press=s=>[...document.querySelectorAll('#actions .abtn')].find(b=>b.textContent===s).click();
+  MSG_TEMP_MS=120;G.players[1].disc=[{k:2}];UI.noCall=false;setMsgTemp('南2局 開始');const a=humanCallPrompt(['チー'],2,1);r.push(msg());await w(250);r.push(msg());
+  setMsgTemp('割り込み');r.push(msg());await w(250);r.push(msg());press('チー');r.push(await a,msg());
+  setMsgTemp('割り込み');const c=humanChiSelect([[1,3],[3,4]],2);await w(250);r.push(msg());press('やめる');r.push(await c,msg());
+  const b=humanCallPrompt(['チー'],2,1).catch(()=>'中断');abortAllInputs();clearActions();setMsg('');r.push(await b,msg());
+  NET.mode='client';const d=humanCallPrompt(['チー'],2,1);MSG_TEMP_MS=old;press('スルー');r.push(await d,msg());NET.mode=mode;G.players[1].disc=disc;render();return r;}),
+  ['に鳴きますか','に鳴きますか','割り込み','に鳴きますか','チー','','組み合わせ',null,'','中断','',null,'']);
+ ok('鳴きの問い');
  // 狭い画面で、札と帯が副露を隠さない
  for(const [w,h] of [[320,568],[360,640],[640,360],[393,830]]){
   const q=await open({viewport:{width:w,height:h}});

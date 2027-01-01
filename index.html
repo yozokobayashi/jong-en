@@ -2744,6 +2744,7 @@ function waitInput(setup){
   });
 }
 function abortAllInputs(){
+  askMsg=null;
   for(const a of [...pendingAborts])a();
   pendingAborts.clear();
 }
@@ -2910,14 +2911,15 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
   VIB.buzz('call');
   const m=parts||{pre:G.players[from].name+' の ',post:' に鳴きますか?'};
   const last=G.players[from].disc[G.players[from].disc.length-1];
-  setMsgTile(m.pre,kind,m.post,parts?parts.red:!!(last&&last.red));
+  askMsg=()=>setMsgTile(m.pre,kind,m.post,parts?parts.red:!!(last&&last.red));
+  askMsg();
   if(!noHilite&&G.players[from].disc.length>0){
     callHilite={seat:from,idx:G.players[from].disc.length-1};
     renderRivers();
   }
   try{
     return await waitInput(res=>{
-      const done=v=>{clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
+      const done=v=>{askMsg=null;clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
       AUTO.pass=opts.includes('ロン')?null:()=>done(null);
       for(const o of opts)addBtn(o,o==='ロン'?'red':'',()=>done(o));
       addBtn('スルー','gray',()=>done(null));
@@ -2941,9 +2943,10 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
   }
 }
 async function humanChiSelect(chis,kind){
-  setMsg('チーの組み合わせを選択');
+  askMsg=()=>setMsg('チーの組み合わせを選択');
+  askMsg();
   return await waitInput(res=>{
-    const done=v=>{clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
+    const done=v=>{askMsg=null;clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
     AUTO.call=()=>done(chis[0]);AUTO.pass=()=>done(null);
     IDLE.begin();autoKick();
     for(const c of chis)addBtn(c.map(k=>redName(k,redsOf(G.players[0]).includes(k))).join('・'),'',()=>done(c));
@@ -4149,12 +4152,14 @@ function renderCenter(){
   }
 }
 let lastMsg='', msgSeq=0, msgTimer=null;
+let askMsg=null;        // 鳴くか選んでいる間の問いを書き直す関数。答えるまで消さない(ほかの知らせが割り込んでも、消えたら戻す)
 let MSG_TEMP_MS=3000;   // 「ポン」などの一時メッセージが消えるまでの時間
 /* lastMsg は参加者にも配る文。自分だけに向けた案内(鳴けるか・役がないか など)は入れない */
 function setMsg(t,pub){
   msgSeq++;
   if(msgTimer){clearTimeout(msgTimer);msgTimer=null;}
   lastMsg=pub?t:'';document.getElementById('msg').textContent=t;NET.pushStates();
+  if(!t&&askMsg)askMsg();
 }
 /* 一時的な announcement(ポン・リーチ・局開始など)。一定時間で自動的に消える */
 function setMsgTemp(t,ms,own){     // own=自分だけへの案内(参加者へ配らない)
@@ -4167,6 +4172,8 @@ function setMsgTemp(t,ms,own){     // own=自分だけへの案内(参加者へ�
 }
 /* 牌の絵を挟んだメッセージ(表示のみ。通信は文字列のまま) */
 function setMsgTile(pre,kind,post,red){
+  msgSeq++;
+  if(msgTimer){clearTimeout(msgTimer);msgTimer=null;}   // 先に出ていた一時メッセージの時計で消されないように
   lastMsg='';
   const el=document.getElementById('msg');
   el.textContent='';
@@ -4679,7 +4686,10 @@ const CLIENT={
       case 'lobby':showLobbyClient('ホストの開始を待っています…',m.players||[]);break;
       case 'hostgone':this.exit('ホストが部屋を閉じました');break;
       case 'hist':if(m.e)HIST.add(m.e);break;
-      case 'notice':document.getElementById('msg').textContent=m.text||'';break;
+      case 'notice':
+        if(askMsg)setMsgTemp(m.text||'',4000,true);   // 選んでいる間なら、少し見せてから問いへ戻す
+        else document.getElementById('msg').textContent=m.text||'';
+        break;
       case 'start':
         this.active=true;
         this.table=this.lastState=null;
@@ -4696,6 +4706,7 @@ const CLIENT={
         this.onAsk(m);break;
       case 'overlay':this.showOverlayHtml(m.html);break;
       case 'dice':
+        askMsg=null;
         SND.play('game');   // 「もう一度」では start が来ないので、終局の曲のままにしない
         document.getElementById('overlay').classList.add('hidden');
         showDiceRoll(m.dice,m.cap).catch(()=>{});
@@ -4740,11 +4751,12 @@ const CLIENT={
     render();
     if((st.msg||'')!==this._msg){          // 変わったときだけ(手元の案内を消さない)
       this._msg=st.msg||'';
-      if(this._msg||!AUTO.turn&&!AUTO.call)document.getElementById('msg').textContent=this._msg;
+      if(!askMsg&&(this._msg||!AUTO.turn&&!AUTO.call))document.getElementById('msg').textContent=this._msg;
     }
   },
   async onAsk(m){
     if(NET.mode!=='client')return;
+    askMsg=null;          // ホストが代わりに答えた古い問いを残さない
     if(m.kind==='turn'){
       let a=null;
       try{a=await humanTurnUI(m.opt);}catch(e){}
@@ -5568,7 +5580,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   document.getElementById('menuYaku').onclick=()=>{menuOv.classList.add('hidden');openYaku();};
   document.getElementById('menuGloss').onclick=()=>{menuOv.classList.add('hidden');openGloss();};
   function abortGame(){
-    SND.calm();
+    SND._calm=true;          // ここで対局の曲を始めると、続けて鳴らすタイトルの曲に出だしが重なる
     SESSION++;               // 進行中のsleepを全て無効化
     abortAllInputs();        // 入力待ちのプロミスをrejectし、古いループを完全に解放
     AUTO.turn=AUTO.call=AUTO.pass=null;   // 残すと、次の対局で押したときに古い問いへ答える
@@ -5976,7 +5988,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   document.getElementById('menuResume').onclick=()=>menuOv.classList.add('hidden');
   document.getElementById('menuRestart').onclick=()=>{
     menuOv.classList.add('hidden');
-    abortGame();
+    abortGame();SND.calm();
     SAVE.clear();
     gameLoop();
   };
