@@ -31,8 +31,11 @@ class GameServerTest {
     private lateinit var server: GameServer
     private val http = HttpClient.newHttpClient()
 
-    @Before fun up() {
+    @Before fun up() = start()
+
+    private fun start(limits: WsLimits = WsLimits(8 * 1024, 512, 45_000, 15_000, 40)) {
         server = GameServer(
+            guestLimits = limits,
             html = "<!DOCTYPE html><html><head><title>雀縁</title></head></html>".toByteArray(),
             appScript = "/*app*/", token = "tok", localPort = 0, lanPorts = 0..0, discoveryPort = udp,
             lan = { lan }, appRoute = { p, q -> if (p == "/app/say") "said " + q["t"] else null },
@@ -223,6 +226,61 @@ class GameServerTest {
             }
         }
         assertEquals(200, get(server.localUrl + "/").first)
+    }
+
+    @Test fun `受け取るだけの参加者を切らない`() {
+        server.close()
+        start(WsLimits(8 * 1024, 512, idleMs = 900, pingMs = 250))
+        val h = host(); val a = guest(); val id = join(h, a, "太郎")
+        repeat(25) {                                      // 2.5 秒、絶えず届き続け、自分からは何も送らない
+            h.send("""{"t":"h2c","to":$id,"data":{"t":"state","n":$it}}""")
+            assertEquals(it, a.json().getInt("n"))
+            Thread.sleep(100)
+        }
+        h.silent()
+    }
+
+    @Test fun `深い入れ子は読む前に捨てる`() {
+        val h = host()
+        val g = guest()
+        g.send("""{"t":"join","a":""" + "[".repeat(8000))
+        h.silent()
+        join(h, g, "太郎")
+        assertTrue(GameServer.tooDeep("[".repeat(33)))
+        assertFalse(GameServer.tooDeep("[]".repeat(100)))
+        assertFalse(GameServer.tooDeep("\"" + "[".repeat(100) + "\\\"[" + "\""))
+    }
+
+    @Test fun `送りすぎる参加者は切る`() {
+        val h = host(); val a = guest(); join(h, a, "太郎")
+        try { repeat(60) { a.send("""{"t":"act","token":$it}""") } } catch (_: Exception) {}
+        assertEquals(CLOSED, a.next())
+        var last = h.json()
+        while (last.getJSONObject("data").getString("t") != "bye") last = h.json()
+    }
+
+    @Test fun `1 台で口を使い切れない`() {
+        host()
+        val all = (1..8).map { guest() }
+        assertFailsWith<Exception> { guest() }
+        all[0].close()
+        assertEquals(8, all.size)
+    }
+
+    @Test fun `作り直しに失敗したら閉じた知らせが出る`() {
+        host()
+        lan = emptyList()
+        val h = Ws(server.localUrl.replace("http", "ws") + "/ws", "tok")
+        h.send("""{"t":"host"}""")
+        assertEquals("reject", h.json().getString("t"))
+        assertFalse(states.last().open)
+    }
+
+    @Test fun `同じ網かどうか`() {
+        val a = LanAddress(InetAddress.getByName("192.168.4.10"), null, 22)
+        assertTrue(a.sameNet(InetAddress.getByName("192.168.7.200")))
+        assertFalse(a.sameNet(InetAddress.getByName("192.168.8.1")))
+        assertFalse(a.sameNet(InetAddress.getByName("::1")))
     }
 
     @Test fun `携帯回線とVPNは除く`() {

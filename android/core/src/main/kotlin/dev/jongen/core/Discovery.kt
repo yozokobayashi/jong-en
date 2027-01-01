@@ -17,8 +17,8 @@ data class FoundRoom(val name: String, val url: String)
 private const val QUERY = "JONGEN1?"
 private const val REPLY = "JONGEN1!"
 
-/** 部屋を出している側。[current] が null の間は黙っている。 */
-class DiscoveryResponder(port: Int, private val current: () -> Pair<String, Int>?) {
+/** 部屋を出している側。[current] が null の間と、[accepts] でない相手（VPN の側など）には黙っている。 */
+class DiscoveryResponder(port: Int, private val accepts: (InetAddress) -> Boolean, private val current: () -> Pair<String, Int>?) {
     private val socket = DatagramSocket(null).apply {
         reuseAddress = true
         try {
@@ -37,6 +37,7 @@ class DiscoveryResponder(port: Int, private val current: () -> Pair<String, Int>
                     val p = DatagramPacket(buf, buf.size)
                     socket.receive(p)
                     if (String(p.data, 0, p.length, Charsets.UTF_8) != QUERY) continue
+                    if (!accepts(p.address)) continue
                     val (name, roomPort) = current() ?: continue
                     val body = (REPLY + JSONObject().put("name", name).put("port", roomPort)).toByteArray()
                     socket.send(DatagramPacket(body, body.size, p.socketAddress))

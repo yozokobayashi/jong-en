@@ -17,8 +17,12 @@ interface WsHandler {
     fun onClose(c: WsConnection)
 }
 
-/** @property idleMs なにも来なければ切るまでの時間（0 なら切らない）。そのあいだに [pingMs] ごとに ping を送る。 */
-data class WsLimits(val maxMessage: Int, val queue: Int, val idleMs: Int, val pingMs: Long)
+/**
+ * @property idleMs なにも来なければ切るまでの時間（0 なら切らない）。
+ * @property pingMs この間隔で必ず ping を送る。ほかの通信があっても送る（受け取るだけの相手も pong で生きていると分かる）。
+ * @property maxPerSecond 1 秒に受ける通数の上限（0 なら数えない）。超えた相手は切る。
+ */
+data class WsLimits(val maxMessage: Int, val queue: Int, val idleMs: Int, val pingMs: Long, val maxPerSecond: Int = 0)
 
 /** サーバー側の WebSocket 1 本。読むのは呼び出したスレッド、書くのは専用のスレッド。 */
 class WsConnection(
@@ -62,6 +66,10 @@ class WsConnection(
     private fun readLoop() {
         val message = ByteArrayOutputStream()
         var inMessage = false
+        val opened = System.nanoTime()
+        var spoke = false
+        var second = opened
+        var frames = 0
         while (true) {
             val b0 = input.readUnsignedByte()
             val b1 = input.readUnsignedByte()
@@ -77,6 +85,14 @@ class WsConnection(
             if (op >= 8 && (!fin || len > 125)) return
             val mask = ByteArray(4).also(input::readFully)
             val body = ByteArray(len.toInt()).also(input::readFully)
+            val now = System.nanoTime()
+            if (limits.maxPerSecond > 0) {
+                if (now - second >= SECOND) { second = now; frames = 0 }
+                if (++frames > limits.maxPerSecond) return
+            }
+            // つないだだけで名乗らない相手に、口をふさがせない
+            if (limits.idleMs > 0 && !spoke && op != TEXT && now - opened > FIRST_TEXT_NS) return
+            if (op == TEXT) spoke = true
             for (i in body.indices) body[i] = (body[i].toInt() xor mask[i and 3].toInt()).toByte()
             when (op) {
                 TEXT, CONTINUE -> {
@@ -100,9 +116,14 @@ class WsConnection(
     private fun writeLoop() {
         try {
             val o = socket.getOutputStream()
+            val every = TimeUnit.MILLISECONDS.toNanos(limits.pingMs)
+            var nextPing = System.nanoTime() + every
             while (true) {
-                val f = if (limits.pingMs > 0) {
-                    out.poll(limits.pingMs, TimeUnit.MILLISECONDS) ?: Frame(PING, ByteArray(0))
+                val f = if (every > 0) {
+                    val wait = nextPing - System.nanoTime()
+                    // 時刻が来たら、列に中身が残っていても先に ping を送る
+                    (if (wait > 0) out.poll(wait, TimeUnit.NANOSECONDS) else null)
+                        ?: Frame(PING, ByteArray(0)).also { nextPing = System.nanoTime() + every }
                 } else out.take()
                 o.write(encode(f.op, f.body))
                 o.flush()
@@ -127,6 +148,8 @@ class WsConnection(
         private const val PING = 9
         private const val PONG = 10
         private const val LINGER_MS = 1000L
+        private const val SECOND = 1_000_000_000L
+        private const val FIRST_TEXT_NS = 14 * SECOND
 
         private fun encode(op: Int, body: ByteArray): ByteArray {
             val o = ByteArrayOutputStream(body.size + 10)

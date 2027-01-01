@@ -22,6 +22,8 @@ class App : Application() {
 
     /** 画面を消さない指示の受け手（開いている画面）。main スレッドで触る。 */
     var onAwake: ((Boolean) -> Unit)? = null
+    /** 部屋ができた。 */
+    var onRoomOpened: (() -> Unit)? = null
     var awake = false
         private set
     var room = RoomState(open = false, listed = false)
@@ -77,6 +79,7 @@ class App : Application() {
         if (s.open) {
             cpu.acquire(ROOM_MAX_MS)
             RoomService.start(this)
+            onRoomOpened?.invoke()
         } else {
             if (cpu.isHeld) cpu.release()
             RoomService.finish()

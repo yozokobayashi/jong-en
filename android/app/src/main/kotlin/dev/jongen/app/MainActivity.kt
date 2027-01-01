@@ -1,10 +1,13 @@
 package dev.jongen.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +22,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -33,7 +38,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var frame: FrameLayout
     private var web: WebView? = null
 
-    /** 触らないまま 10 分たったら、画面を消してよいことにする（打ちかけで寝てしまったとき）。 */
+    private var visible = false
+    /** 裏にいる間に描画のプロセスが落ちた。戻ったときに作り直す（裏で音を鳴らさないため）。 */
+    private var gone = false
+    private var askedNotification = false
+    private val askNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    /** しばらく触らなければ、画面を消してよいことにする（打ちかけで寝てしまったとき）。 */
     private val letSleep = Runnable { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,6 +76,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         app.onAwake = { keepAwake(it) }
+        app.onRoomOpened = { keepAwake(app.awake); askNotificationOnce() }
         open()
     }
 
@@ -123,7 +135,8 @@ class MainActivity : ComponentActivity() {
                     web = null
                     frame.removeView(view)
                     view.destroy()
-                    if (!isDestroyed) showGame()        // CPU 対局は「前回の続きから」で戻れる
+                    // CPU 対局は「前回の続きから」で戻れる
+                    if (visible) showGame() else gone = true
                 }
                 return true
             }
@@ -136,8 +149,16 @@ class MainActivity : ComponentActivity() {
         main.removeCallbacks(letSleep)
         if (on) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            main.postDelayed(letSleep, SLEEP_AFTER_MS)
+            main.postDelayed(letSleep, if (app.room.open) ROOM_SLEEP_AFTER_MS else SLEEP_AFTER_MS)
         } else letSleep.run()
+    }
+
+    /** 部屋を開いている間の通知（Android 13 以降は許可が要る）。断られても部屋は使える。 */
+    private fun askNotificationOnce() {
+        if (Build.VERSION.SDK_INT < 33 || askedNotification || !visible) return
+        askedNotification = true
+        val p = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) askNotification.launch(p)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -148,11 +169,14 @@ class MainActivity : ComponentActivity() {
     // webView.onPause() は呼ばない。ホストが裏へ回っても、ほかの人の対局を進めるため。
     override fun onStart() {
         super.onStart()
+        visible = true
+        if (gone) { gone = false; showGame() }
         app.speech.muted = false
         web?.evaluateJavascript("window.__resumeAudio&&window.__resumeAudio()", null)
     }
 
     override fun onStop() {
+        visible = false
         app.speech.muted = true
         web?.evaluateJavascript("window.__pauseAudio&&window.__pauseAudio()", null)
         super.onStop()
@@ -161,6 +185,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         main.removeCallbacks(letSleep)
         app.onAwake = null
+        app.onRoomOpened = null
         web?.let { frame.removeView(it); it.destroy() }
         web = null
         super.onDestroy()
@@ -169,5 +194,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         val ROOM_COLOR = Color.parseColor("#12100D")
         const val SLEEP_AFTER_MS = 10 * 60 * 1000L
+        /** 部屋の進行はこの画面が持ち、消えると遅くなるので長めに待つ。 */
+        const val ROOM_SLEEP_AFTER_MS = 60 * 60 * 1000L
     }
 }

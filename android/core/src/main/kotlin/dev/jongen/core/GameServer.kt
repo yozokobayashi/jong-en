@@ -5,6 +5,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.InetAddress
+import java.security.MessageDigest
+import java.util.Base64
 
 /** 部屋の状態。[listed] は部屋の一覧に載せている間（対局が始まると外れる）。 */
 data class RoomState(val open: Boolean, val listed: Boolean)
@@ -22,6 +24,8 @@ class GameServer(
     private val lanPorts: IntRange = 8080..8089,
     private val discoveryPort: Int = DISCOVERY_PORT,
     private val lan: () -> List<LanAddress> = Lan::addresses,
+    private val guestLimits: WsLimits =
+        WsLimits(maxMessage = 8 * 1024, queue = 512, idleMs = 45_000, pingMs = 15_000, maxPerSecond = 40),
     /** `/app/…` を受けるアプリ側。知らない道なら null。 */
     private val appRoute: (path: String, query: Map<String, String>) -> String? = { _, _ -> null },
     /** 状態が変わった順に呼ぶ（鍵を持ったまま呼ぶので、すぐ戻ること）。 */
@@ -52,6 +56,7 @@ class GameServer(
             address = InetAddress.getByName("127.0.0.1"),
             port = localPort,
             maxConnections = 64,
+            maxPerAddress = 64,
             accepts = { true },
             handle = ::handleLocal,
             upgrade = { r -> if (r.path == "/ws" && authorized(r)) LocalHandler() else null },
@@ -75,10 +80,22 @@ class GameServer(
         (s.substring(0, at + 6) + "<script src=\"/app.js\"></script>" + s.substring(at + 6)).toByteArray()
     }
 
+    /**
+     * index.html は、ほかのスマホから届いた文字列（局の結果・名前）をそのまま HTML として出す。
+     * 偽の部屋に仕込まれたスクリプトが動くと成績を消せるので、本体のスクリプト以外は動かさせない。
+     */
+    private val csp: String by lazy {
+        val hashes = Regex("<script>(.*?)</script>", RegexOption.DOT_MATCHES_ALL)
+            .findAll(String(html, Charsets.UTF_8).replace("\r\n", "\n"))
+            .joinToString("") { " 'sha256-" + Base64.getEncoder().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(it.groupValues[1].toByteArray())) + "'" }
+        "script-src 'self'$hashes; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+
     private fun handleLocal(r: Request): Response {
         if (!authorized(r)) return Response.forbidden
         return when (r.path) {
-            "/", "/index.html" -> Response.html(localHtml)
+            "/", "/index.html" -> Response.html(localHtml, csp)
             "/app.js" -> Response.script(appScript)
             "/scan" -> Response.json(roomsJson(Discovery.scan(lan(), discoveryPort)))
             "/announce/start" -> { list((r.query["name"] ?: "部屋").take(40)); Response.text("ok") }
@@ -114,6 +131,7 @@ class GameServer(
         if (addresses.isEmpty()) {
             listedName = null
             reject(host, "Wi-Fiにつながっていないため、部屋を作れません")
+            notifyState()
             return@synchronized
         }
         val server = lanPorts.firstNotNullOfOrNull { port ->
@@ -122,11 +140,14 @@ class GameServer(
         if (server == null) {
             listedName = null
             reject(host, "通信の口が空いていないため、部屋を作れません")
+            notifyState()
             return@synchronized
         }
         // 一覧に載せられなくても、URL を伝えれば遊べる
         val responder = try {
-            DiscoveryResponder(discoveryPort) { synchronized(lock) { listedName?.let { it to server.port } } }.start()
+            DiscoveryResponder(discoveryPort, accepts = { from -> lan().any { it.sameNet(from) } }) {
+                synchronized(lock) { listedName?.let { it to server.port } }
+            }.start()
         } catch (_: IOException) {
             null
         }
@@ -193,17 +214,18 @@ class GameServer(
     /* ---- LAN 用の口 ---- */
 
     private fun lanServer(port: Int) = HttpServer(
-        address = null,
+        address = InetAddress.getByName("0.0.0.0"),
         port = port,
         maxConnections = 32,
+        maxPerAddress = 8,
         accepts = { s -> lan().any { it.address == s.localAddress } },
         handle = ::handleLan,
         upgrade = { r -> if (r.path == "/ws") GuestHandler() else null },
-        wsLimits = WsLimits(maxMessage = 8 * 1024, queue = 512, idleMs = 45_000, pingMs = 15_000),
+        wsLimits = guestLimits,
     )
 
     private fun handleLan(r: Request): Response = when (r.path) {
-        "/", "/index.html" -> Response.html(html)
+        "/", "/index.html" -> Response.html(html, csp)
         // ブラウザで開いた人の「部屋に参加」の一覧には、この部屋だけを出す
         "/scan" -> synchronized(lock) {
             val name = listedName
@@ -254,8 +276,27 @@ class GameServer(
         const val DISCOVERY_PORT = 18481
         private const val MAX_REJECTS = 10
 
+        private const val MAX_DEPTH = 32
+
         private fun parse(text: String): JSONObject? =
-            try { JSONObject(text) } catch (_: JSONException) { null }
+            if (tooDeep(text)) null else try { JSONObject(text) } catch (_: JSONException) { null }
+
+        /** Android の org.json は入れ子を再帰で読み、深さの上限が無い。読む前に数えないとスタックがあふれる。 */
+        internal fun tooDeep(text: String): Boolean {
+            var depth = 0
+            var quoted = false
+            var i = 0
+            while (i < text.length) {
+                when (text[i]) {
+                    '\\' -> if (quoted) i++
+                    '"' -> quoted = !quoted
+                    '{', '[' -> if (!quoted && ++depth > MAX_DEPTH) return true
+                    '}', ']' -> if (!quoted) depth--
+                }
+                i++
+            }
+            return false
+        }
 
         private fun c2h(from: Int, data: JSONObject): String =
             JSONObject().put("t", "c2h").put("from", from).put("data", data).toString()

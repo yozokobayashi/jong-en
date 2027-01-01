@@ -87,6 +87,20 @@ const until = async (what, f) => {
   await until('ロビーに載る', async () => /子/.test(await host.innerText('#lobbyPlayers')));
   step('一覧から参加（PIN 違いは断る）');
 
+  // 偽の部屋が仕込んだスクリプトは動かない（CSP）
+  for (const p of [host, guest]) {
+    const ran = await p.evaluate(async () => {
+      const d = document.createElement('div');
+      d.innerHTML = '<img src="data:," onerror="window.__evil=1">';
+      document.body.appendChild(d);
+      await new Promise(r => setTimeout(r, 300));
+      d.remove();
+      return !!window.__evil;
+    });
+    assert(!ran, '仕込まれたスクリプトが動いた');
+  }
+  step('仕込まれたスクリプトは動かない');
+
   await host.click('#lobbyStart');
   await until('参加者に配牌', () => guest.evaluate(() =>
     document.body.classList.contains('clientMode') && G.players.length === 4 && G.players[0].hand.length >= 13));

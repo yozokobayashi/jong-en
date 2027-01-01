@@ -30,11 +30,11 @@ class Request(
         get() = headers["upgrade"].equals("websocket", ignoreCase = true) && headers["sec-websocket-key"] != null
 }
 
-class Response(val status: Int, val type: String, val body: ByteArray) {
+class Response(val status: Int, val type: String, val body: ByteArray, val csp: String? = null) {
     companion object {
         fun text(s: String) = Response(200, "text/plain; charset=utf-8", s.toByteArray())
         fun json(s: String) = Response(200, "application/json; charset=utf-8", s.toByteArray())
-        fun html(b: ByteArray) = Response(200, "text/html; charset=utf-8", b)
+        fun html(b: ByteArray, csp: String) = Response(200, "text/html; charset=utf-8", b, csp)
         fun script(s: String) = Response(200, "text/javascript; charset=utf-8", s.toByteArray())
         val notFound = Response(404, "text/plain; charset=utf-8", "not found".toByteArray())
         val forbidden = Response(403, "text/plain; charset=utf-8", "forbidden".toByteArray())
@@ -49,6 +49,8 @@ class HttpServer(
     address: InetAddress?,
     port: Int,
     private val maxConnections: Int,
+    /** 同じ送り元からの上限。1 台に口を使い切らせない。 */
+    private val maxPerAddress: Int,
     private val accepts: (Socket) -> Boolean,
     private val handle: (Request) -> Response,
     /** WebSocket を受けるなら、その受け手を作って返す。null なら断る。 */
@@ -78,7 +80,8 @@ class HttpServer(
                     Thread.sleep(100)   // 口が一時的に足りないときに空回りしない
                     continue
                 }
-                if (open.size >= maxConnections || !accepts(s)) {
+                val same = open.count { it.inetAddress == s.inetAddress }
+                if (open.size >= maxConnections || same >= maxPerAddress || !accepts(s)) {
                     s.closeQuietly()
                     continue
                 }
@@ -88,6 +91,8 @@ class HttpServer(
                         serve(s)
                     } catch (_: Exception) {
                         // 相手が切った・壊れた要求。その接続だけの問題。
+                    } catch (_: StackOverflowError) {
+                        // 同上。外へ漏らすと Android はアプリごと終わらせる。
                     } finally {
                         s.closeQuietly()
                         open.remove(s)
@@ -135,6 +140,7 @@ class HttpServer(
         out.write(
             ("HTTP/1.1 ${r.status} ${if (r.status == 200) "OK" else "Error"}\r\n" +
                 "Content-Type: ${r.type}\r\nContent-Length: ${r.body.size}\r\n" +
+                (r.csp?.let { "Content-Security-Policy: $it\r\n" } ?: "") +
                 "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n").toByteArray(),
         )
         out.write(r.body)
