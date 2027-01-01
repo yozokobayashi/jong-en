@@ -3,6 +3,7 @@
 設計と決めたことは [`docs/DESIGN.md`](docs/DESIGN.md)。ゲーム本体は一つ上の `index.html` で、ビルド時に写して同梱する（ここに複製を置かない）。
 
 ```sh
+node tools/rules-test.js                                  # 役・点数・フリテン・終局の決まった例と、CPU 4 人の対局の検算
 export LC_ALL=C.UTF-8
 ./gradlew --no-daemon :core:test :app:assembleDebug     # 試験とビルド（:app は Android SDK があるときだけ）
 ./gradlew --no-daemon :core:testClasses :core:writeTestClasspath && node tools/e2e.js   # 本物の画面で LAN 対戦まで通す

@@ -57,6 +57,31 @@ const until = async (what, f) => {
   while (await vis(host, 'menuOverlay')) assert.equal(await back(host), 'closed');
   step('題字の画面と戻るキー');
 
+  // 設定は選んだそばから残り、開き直しても同じ
+  await host.click('#titleMenuBtn');
+  await host.click('#tabSet');
+  await host.click('#ckKiriage');
+  await host.click('#faceTxt');
+  await host.click('#spd2');
+  await host.evaluate(() => { const v = document.getElementById('volBgm'); v.value = '20'; v.dispatchEvent(new Event('change', { bubbles: true })); });
+  await host.reload();
+  assert.deepEqual(await host.evaluate(() => [RULES.kiriage, document.getElementById('ckKiriage').checked, TILE_FACE,
+    document.getElementById('faceTxt').classList.contains('on'), SPEED, UI.volBgm, document.getElementById('volBgm').value]),
+  [true, true, 'text', true, 2, .2, '20']);
+  await host.evaluate(() => { localStorage.setItem('mahjongPrefs_v1', '{"ui":{"cpuLevel":"x","volSfx":"a","myVoice":5},"rules":3}'); });
+  await host.reload();
+  assert.deepEqual(await host.evaluate(() => [UI.cpuLevel, UI.volSfx, UI.myVoice, RULES.kiriage]), ['normal', .85, 'ym', false]);
+  // 成績は、古い版の混ざった履歴から引き継ぎ、履歴を消しても残る
+  await host.evaluate(() => {
+    localStorage.removeItem('mahjongStat_v1');
+    localStorage.setItem('mahjongHist_v1', JSON.stringify([{ t: 'stat', k: 'win', pt: 8000 }, { t: 'win' }, { t: 'end', rank: 1 }]));
+  });
+  await host.reload();
+  assert.deepEqual(await host.evaluate(() => { HIST.clear(); STAT.add({ t: 'stat', k: 'lose' }); return STAT.load().map(e => e.t); }), ['stat', 'stat', 'end']);
+  await host.evaluate(() => { STAT.clear(); });
+  await until('読み上げの準備', () => host.evaluate(() => window.__nativeTTS === true));
+  step('設定と成績の保存');
+
   await host.click('#hostBtn');
   await host.fill('#nameInput', '親');
   await host.click('#nameOk');
@@ -126,6 +151,16 @@ const until = async (what, f) => {
     return await discs() > before;
   });
   step('LAN 対戦で参加者が打牌');
+
+  // ホストだけに向けた案内（鳴けるか・役がないか）は参加者へ流さない
+  assert.deepEqual(await host.evaluate(() => {
+    const got = [];
+    setMsg('役がないため'); got.push(buildStateFor(1).msg);
+    setMsgTile('誰かの ', 32, ' に鳴きますか?'); got.push(buildStateFor(1).msg);
+    setMsgTemp('CPU壱 ポン'); got.push(buildStateFor(1).msg);
+    return got;
+  }), ['', '', 'CPU壱 ポン']);
+  step('ホストの手の内は参加者に届かない');
 
   await host.evaluate(() => SND.voice('リーチ', 0));
   await until('読み上げ', () => log.includes('APP /app/say {t=リーチ'));

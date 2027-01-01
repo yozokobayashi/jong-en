@@ -5,6 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 OUT=${1:?置く先のフォルダを渡してください}
 [ -z "$(git status --porcelain -- . ../index.html)" ] || { echo "コミットしていない変更があります" >&2; exit 1; }
+node tools/rules-test.js 8
 ./gradlew --no-daemon ${GRADLE_ARGS:-} :core:test :app:assembleRelease
 SDK=$(sed -n 's/^sdk\.dir=//p' local.properties 2>/dev/null || true)
 SDK=${SDK:-$ANDROID_HOME}

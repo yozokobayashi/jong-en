@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 端末の色に合わせる単色アイコン（Android 13 以降）。形は ic_notification と同じ -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="2.6" android:scaleY="2.6" android:translateX="22.8" android:translateY="22.8">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M7,2 h10 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-10 a2,2 0 0 1 -2,-2 v-16 a2,2 0 0 1 2,-2 z M8,8 v7 h3 v4 h2 v-4 h3 v-7 h-3 v-3 h-2 v3 z M10,10 h1 v3 h-1 z M13,10 h1 v3 h-1 z"/>
+    </group>
+</vector>
