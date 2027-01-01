@@ -32,11 +32,14 @@ const names = r => r.yaku.map(y => y.n).sort().join(',');
   assert.equal(r.fuD.some(f => /待ち/.test(f.n)), false);
   r = ev('5m', '5m', [M('minkan', '1111p'), M('minkan', '2222s'), M('kakan', '7777m'), M('ankan', '6666z')]);
   assert.deepEqual([names(r), r.han], ['四槓子', 13]);
-  r = ev('111z222z333z44z5z', '5z', [], {}) || {};
   r = ev('555666777z1119m', '9m', [], { tsumo: true });
   assert.deepEqual([names(r), r.times], ['四暗刻,大三元', 2]);
   assert.equal(A.basePoints(r.han, r.fu, r.yakuman, r.times), 16000);
   assert.equal(A.limitName(r.han, r.fu, r.yakuman, r.times), '2倍役満');
+  r = ev('1122334455667z', '7z');
+  assert.deepEqual([names(r), r.times], ['字一色', 1]);          // 七対子・混老頭は倍数に数えない
+  r = ev('1122334455667z', '7z', [], { tsumo: true, tenhou: true });
+  assert.deepEqual([names(r), r.times], ['天和,字一色', 2]);
   A.RULES.yakumanSum = false;
   r = ev('555666777z1119m', '9m', [], { tsumo: true });
   assert.deepEqual([r.times, A.basePoints(r.han, r.fu, r.yakuman, r.times)], [1, 8000]);
@@ -72,6 +75,13 @@ const discard = (p, s) => { for (const k of T(s)) { p.cut.push(k); p.disc.push({
     p[1].riichi = true; A.notePassed(0, T('1m')[0]);
     assert(p[1].riichiFuriten);
     ok('フリテン（鳴かれた牌・見送り）');
+    const old = { kyoku: 1, honba: 0, sticks: 0, dealer: 0, wall: [], deadWall: [], doraInds: [], uraInds: [], kanCount: 0,
+      players: p.map(q => ({ seat: q.seat, hand: [], disc: [{ k: 0 }], melds: [] })) };
+    old.players[2].melds = [{ type: 'pon', base: 4, tiles: [4, 4, 4], from: 1 }, { type: 'chi', base: 5, tiles: [5, 6, 7], from: 1 }];
+    A.SAVE.restore(old);
+    assert.deepEqual([...G.players[1].cut], [0, 4, -1]);
+    assert.deepEqual([...G.players[0].cut], [0]);
+    ok('0.1.0 の中断データ');
   }
   {
     assert(!A.isTenpai(T('1111m234p567p789s'), 0) && A.isTenpai(T('1112m234p567p789s'), 0));

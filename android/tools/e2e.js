@@ -79,6 +79,16 @@ const until = async (what, f) => {
   await host.reload();
   assert.deepEqual(await host.evaluate(() => { HIST.clear(); STAT.add({ t: 'stat', k: 'lose' }); return STAT.load().map(e => e.t); }), ['stat', 'stat', 'end']);
   await host.evaluate(() => { STAT.clear(); });
+  // 別のルールで始めた対局を再開しても、選んだルールは変わらない
+  assert.deepEqual(await host.evaluate(() => {
+    SAVE.write({}); newGame(); G.wall = []; G.deadWall = []; G.kanOwners = new Set();
+    RULES.kiriage = true; SAVE.write({}); const d = SAVE.read();
+    PREFS.useRules(); SAVE.restore(d);
+    const during = RULES.kiriage;
+    document.body.click(); SAVE.clear(); PREFS.useRules();
+    return [during, RULES.kiriage, PREFS.rules.kiriage];
+  }), [true, false, false]);
+  await host.reload();
   await until('読み上げの準備', () => host.evaluate(() => window.__nativeTTS === true));
   step('設定と成績の保存');
 
@@ -152,14 +162,24 @@ const until = async (what, f) => {
   });
   step('LAN 対戦で参加者が打牌');
 
+  await until('切った後は案内が消える', async () => !/あなたの番/.test(await guest.innerText('#msg')));
+  await guest.evaluate(() => { UI.autoPlay = true; if (AUTO.call) AUTO.call(); else if (AUTO.turn) AUTO.turn(); });
+  const mine = await guest.evaluate(() => G.players[0].cut.length + G.kyoku * 100 + G.honba * 1000);
+  await until('参加者の CPU 自動が続く', () => guest.evaluate(m => {
+    const b = document.getElementById('ovBtn'); if (b && !document.getElementById('overlay').classList.contains('hidden')) b.click();
+    return G.players[0].cut.length + G.kyoku * 100 + G.honba * 1000 >= m + 2;
+  }, mine));
+  step('参加者の CPU 自動');
+
   // ホストだけに向けた案内（鳴けるか・役がないか）は参加者へ流さない
   assert.deepEqual(await host.evaluate(() => {
     const got = [];
     setMsg('役がないため'); got.push(buildStateFor(1).msg);
     setMsgTile('誰かの ', 32, ' に鳴きますか?'); got.push(buildStateFor(1).msg);
+    setAutoPlay(true); got.push(buildStateFor(1).msg);
     setMsgTemp('CPU壱 ポン'); got.push(buildStateFor(1).msg);
     return got;
-  }), ['', '', 'CPU壱 ポン']);
+  }), ['', '', '', 'CPU壱 ポン']);
   step('ホストの手の内は参加者に届かない');
 
   await host.evaluate(() => SND.voice('リーチ', 0));

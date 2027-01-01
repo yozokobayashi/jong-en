@@ -1279,7 +1279,7 @@ function evaluateWin(hand13, melds, winKind, ctx){
   let best=null;
   for(const c0 of candidates){
     if(!c0)continue;
-    const yaku=c0.yaku.slice();
+    const yaku=c0.yakuman?c0.yaku.filter(y=>y.yakuman):c0.yaku.slice();   // 役満なら七対子・混老頭などは数えない
     if(!c0.yakuman){
       if(ctx.riichi)yaku.push(ctx.wRiichi?{n:'ダブル立直',h:2}:{n:'立直',h:1});
       if(ctx.ippatsu)yaku.push({n:'一発',h:1});
@@ -1621,19 +1621,19 @@ function assignVoices(){
    メニューとタイトルで選んだものを端末に残す。画面を触るたびに、変わっていれば書く */
 const PREFS={
   key:'mahjongPrefs_v1',last:'',name:'',
+  rules:null,len:4,      // 選んだルールと長さ。再開した対局の間だけ RULES・GAME_LENGTH はこれと違いうる
   ui:['dora','count','wind','tableRight','tapDiscard','myVoice','volMaster','volBgm','volSfx','volVoice',
       'cpuLevel','autoLevel','autoTimeout','resultAuto'],
   dump(){
-    const d={v:1,ui:{},rules:Object.assign({},RULES),sfx:SND.sfxOn,voice:SND.voiceOn,bgm:SND.bgmOn,
-      speed:SPEED,face:TILE_FACE,len:GAME_LENGTH,name:this.name};
+    const d={v:1,ui:{},rules:this.rules,sfx:SND.sfxOn,voice:SND.voiceOn,bgm:SND.bgmOn,
+      speed:SPEED,face:TILE_FACE,len:this.len,name:this.name};
     for(const k of this.ui)d.ui[k]=UI[k];
     return JSON.stringify(d);
   },
   /* 型が合うものだけ取り込む。壊れた保存や古い版の項目は既定のまま */
   load(){
     try{
-      const d=JSON.parse(localStorage.getItem(this.key));
-      if(!d)return;
+      const d=JSON.parse(localStorage.getItem(this.key))||{};
       const take=(to,from,keys)=>{for(const k of keys)if(from&&typeof from[k]===typeof to[k])to[k]=from[k];};
       take(UI,d.ui,this.ui);
       take(RULES,d.rules,Object.keys(RULES));
@@ -1647,7 +1647,13 @@ const PREFS={
       GAME_LENGTH=d.len===8&&PRO.has('hanchan')?8:4;
       this.name=String(d.name||'').slice(0,12);
     }catch(e){}
+    this.rules=Object.assign({},RULES);this.len=GAME_LENGTH;
     this.last=this.dump();
+  },
+  /* 新しい対局・タイトルでは、選んだルールに戻す */
+  useRules(){
+    Object.assign(RULES,this.rules);GAME_LENGTH=this.len;
+    if(syncRules)syncRules();
   },
   save(){
     try{const s=this.dump();if(s!==this.last){localStorage.setItem(this.key,s);this.last=s;}}catch(e){}
@@ -1691,6 +1697,21 @@ const SAVE={
     if(d.voices)SEAT_VOICE=d.voices.slice();
     SEATS=['local','cpu','cpu','cpu'];SEATNAMES=null;
     G.players=d.players.map(p=>Object.assign({},p));
+    // 0.1.0 の保存には cut が無い。鳴かれた牌を副露から補う(チーはどの牌か残っていないので -1=不明)
+    for(const p of G.players)if(!p.cut){
+      p.cut=p.disc.map(x=>x.k);
+      for(const q of G.players)for(const m of q.melds)
+        if(m.type!=='ankan'&&m.from===p.seat)p.cut.push(m.type==='chi'?-1:m.base);
+    }
+    if(d.lvl)try{           // 同じく、設定を別に残す前の値。まだ残していないときだけ使う
+      if(localStorage.getItem(PREFS.key)===null){
+        if(LV[d.lvl])UI.cpuLevel=d.lvl;
+        if(LV[d.autoLvl])UI.autoLevel=d.autoLvl;
+        for(const [k,v,id] of [['autoTimeout',d.autoTo,'selAutoTimeout'],['resultAuto',d.resAuto,'selResultAuto']])
+          if(typeof v==='number'){UI[k]=v;document.getElementById(id).value=String(v);}
+        if(syncCpuUI)syncCpuUI();
+      }
+    }catch(e){}
     G.kyoku=d.kyoku;G.honba=d.honba;G.sticks=d.sticks;G.dealer=d.dealer;
     G.wall=d.wall.slice();G.deadWall=d.deadWall.slice();
     G.doraInds=d.doraInds.slice();G.uraInds=d.uraInds.slice();
@@ -2596,6 +2617,7 @@ async function gameLoop(resumeData){
     resumeTurn=SAVE.restore(resumeData);   // 声は保存値を使う
     if(syncRules)syncRules();
   }else{
+    PREFS.useRules();
     newGame();
   }
   try{
@@ -2715,7 +2737,7 @@ async function humanTurnUI(opt){
     noYakuFlag=false;updateHandNote();
     setMsg('あなたの番(リーチ中)');
     return await waitInput(res=>{
-      const fin=v=>{clearActions();AUTO.turn=null;IDLE.end();res(v);};
+      const fin=v=>{clearActions();AUTO.turn=null;IDLE.end();setMsg('');res(v);};
       if(opt.canTsumo)addBtn('ツモ','red',()=>fin({type:'tsumo'}));
       if(opt.canRiichiKan)addBtn('カン','',()=>fin({type:'ankan',k:drawn}));
       addBtn('ツモ切り','gray',()=>fin({type:'discard',k:drawn}));
@@ -2725,7 +2747,7 @@ async function humanTurnUI(opt){
         const act=cpuDecide(p,drawn,G.wall.length===0,false);
         fin(validateTurnAction(p,opt,act,drawn)||{type:'discard',k:drawn});
       };
-      IDLE.begin();
+      IDLE.begin();autoKick();
     });
   }
   noYakuFlag=!!opt.noYaku;
@@ -2752,9 +2774,9 @@ async function humanTurnUI(opt){
   return await waitInput(res=>{
     let riichiMode=false;
     const finish=v=>{clearActions();setHandClickable(null);noYakuFlag=false;updateHandNote();
-      AUTO.turn=null;IDLE.end();res(v);};
+      AUTO.turn=null;IDLE.end();setMsg('');res(v);};
     AUTO.turn=autoDecide(finish);
-    IDLE.begin();
+    IDLE.begin();autoKick();
     const rebuild=()=>{
       clearActions();
       if(!riichiMode){
@@ -2773,6 +2795,15 @@ async function humanTurnUI(opt){
     };
     rebuild();
   });
+}
+/* すでにCPU自動なら、出した入力をCPUに答えさせる(LAN対戦の参加者はホスト側で代打されないため) */
+function autoKick(){
+  if(!UI.autoPlay)return;
+  const t=AUTO.turn,c=AUTO.call;
+  setTimeout(()=>{
+    if(!UI.autoPlay||AUTO.turn!==t||AUTO.call!==c)return;
+    if(c)c();else if(t)t();
+  },600);
 }
 async function humanCallPrompt(opts,kind,from,parts,noHilite){
   const m=parts||{pre:G.players[from].name+' の ',post:' に鳴きますか?'};
@@ -2798,7 +2829,7 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
         }catch(e){}
         done(null);
       };
-      IDLE.begin();
+      IDLE.begin();autoKick();
     });
   }finally{
     callHilite=null;
@@ -2808,7 +2839,9 @@ async function humanCallPrompt(opts,kind,from,parts,noHilite){
 async function humanChiSelect(chis,kind){
   setMsg('チーの組み合わせを選択');
   return await waitInput(res=>{
-    const done=v=>{clearActions();res(v);};
+    const done=v=>{clearActions();AUTO.call=null;IDLE.end();res(v);};
+    AUTO.call=()=>done(chis[0]);
+    IDLE.begin();autoKick();
     for(const c of chis)addBtn(tileName(c[0])+'・'+tileName(c[1]),'',()=>done(c));
     addBtn('やめる','gray',()=>done(null));
   });
@@ -3103,7 +3136,7 @@ const SND={
     o.start(t0);o.stop(t0+d+.02);
   },
   tile(){ // 牌を置くカツ音(ノイズ+低いコツ)
-    if(!this.sfxOn||!this.ctx)return;
+    if(!this.sfxOn||!this.ctx||this.ctx.state==='suspended')return;   // 裏で溜めると戻ったとき一斉に鳴る
     const c=this.ctx,t=c.currentTime;
     const len=Math.floor(c.sampleRate*.035);
     const buf=c.createBuffer(1,len,c.sampleRate);
@@ -3121,14 +3154,14 @@ const SND={
     setTimeout(()=>this.tile(),90);
   },
   riichi(){ // リーチ: 点棒を置く音と鈴
-    if(!this.sfxOn||!this.ctx)return;
+    if(!this.sfxOn||!this.ctx||this.ctx.state==='suspended')return;   // 裏で溜めると戻ったとき一斉に鳴る
     const t=this.ctx.currentTime;
     this.woodClick(t+.12,.5,this.sfxGain);
     this.woodClick(t+.2,.3,this.sfxGain);
     this.bell(t+.12,.05,this.sfxGain);
   },
   gong(){ // 流局: 銅鑼(低い金属音)
-    if(!this.sfxOn||!this.ctx)return;
+    if(!this.sfxOn||!this.ctx||this.ctx.state==='suspended')return;   // 裏で溜めると戻ったとき一斉に鳴る
     const t=this.ctx.currentTime;
     this._note(196,t,1.3,'sine',.26,this.sfxGain);
     this._note(292,t,1.0,'sine',.10,this.sfxGain);
@@ -3136,7 +3169,7 @@ const SND={
     this.bell(t+.02,.05,this.sfxGain);
   },
   fanfare(){ // 和了: 古筝の上昇連弾+太鼓+鈴
-    if(!this.sfxOn||!this.ctx)return;
+    if(!this.sfxOn||!this.ctx||this.ctx.state==='suspended')return;   // 裏で溜めると戻ったとき一斉に鳴る
     const t=this.ctx.currentTime;
     const D=this.sfxGain;                       // 効果音の系統で鳴らす
     this.glide('CH',7,16,t,.055,.16,'zheng',D); // 一気に駆け上がる
@@ -3749,8 +3782,8 @@ function setMsg(t,pub){
   lastMsg=pub?t:'';document.getElementById('msg').textContent=t;NET.pushStates();
 }
 /* 一時的な announcement(ポン・リーチ・局開始など)。一定時間で自動的に消える */
-function setMsgTemp(t,ms){
-  setMsg(t,true);
+function setMsgTemp(t,ms,own){     // own=自分だけへの案内(参加者へ配らない)
+  setMsg(t,!own);
   const my=msgSeq;
   msgTimer=setTimeout(()=>{
     msgTimer=null;
@@ -4380,14 +4413,14 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       bt.classList.toggle('on',GAME_LENGTH===4);
       bh.classList.toggle('on',GAME_LENGTH===8);
     };
-    bt.onclick=()=>{GAME_LENGTH=4;syncAllModes();};
+    bt.onclick=()=>{GAME_LENGTH=PREFS.len=4;syncAllModes();};
     bh.onclick=()=>{
       if(!PRO.has('hanchan')){          // 無料版では案内を出して東風戦に戻す
-        GAME_LENGTH=4;syncAllModes();
+        GAME_LENGTH=PREFS.len=4;syncAllModes();
         if(proOpen)proOpen('半荘戦はPro版の特典です(あなたが立てた卓なら参加者も半荘戦を遊べます)');
         return;
       }
-      GAME_LENGTH=8;syncAllModes();
+      GAME_LENGTH=PREFS.len=8;syncAllModes();
     };
     return sync;
   }
@@ -4579,7 +4612,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       }else rb.style.display='none';
     };
     upd();
-    if(typeof window!=='undefined')window.__updateResumeBtn=upd;
+    if(typeof window!=='undefined')window.__updateResumeBtn=()=>{PREFS.useRules();upd();};
     rb.onclick=()=>{
       const d=SAVE.read();
       if(!d){upd();return;}
@@ -5361,10 +5394,10 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
         if(c)c();else if(t)t();
         setMsgTemp(reason==='idle'
           ?'操作がないためCPU自動に切り替えました'
-          :'CPU自動: あなたの手番もCPUが打ちます',4000);
+          :'CPU自動: あなたの手番もCPUが打ちます',4000,true);
       }else{
         IDLE.end();
-        setMsgTemp('CPU自動を解除しました');
+        setMsgTemp('CPU自動を解除しました',0,true);
       }
     };
     btn.onclick=()=>setAutoPlay(!UI.autoPlay);
@@ -5378,7 +5411,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       for(const [id,key] of list)document.getElementById(id).checked=!!RULES[key];
       syncAllModes();
     };
-    for(const [id,key] of list)document.getElementById(id).onchange=e=>{RULES[key]=e.target.checked;};
+    for(const [id,key] of list)document.getElementById(id).onchange=e=>{RULES[key]=PREFS.rules[key]=e.target.checked;};
     syncRules();
   }
 
