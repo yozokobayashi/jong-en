@@ -161,7 +161,7 @@ const until = async (what, f) => {
   await until('一覧から外れる', () => log.includes('listed=false'));
   assert.equal(await guest.evaluate(() => G.players[0].name), '子');
   assert(await guest.evaluate(() => G.players.slice(1).every(p => p.hand.every(x => x === 0))), 'ほかの人の手牌が届いている');
-  await host.evaluate(() => { UI.autoPlay = true; SPEED = 2; });
+  await host.evaluate(() => { SPEED = 2; setAutoPlay(true); });
   await until('参加者の番', () => guest.evaluate(() => G.turn === 0 && G.players[0].drawn !== null));
   await shot(host, 'host-game');
   await shot(guest, 'guest-game');
@@ -197,7 +197,20 @@ const until = async (what, f) => {
   assert.deepEqual(await guest.evaluate(() => { const p = G.players[0], d = p.disc.at(-1) || {}; return [d.k, d.red, p.red.length, p.hand.includes(13)]; }), [13, true, 0, true]);
   step('LAN 対戦で参加者が打牌（赤を選んで切る）');
 
+  // ルール説明はホストの卓の決まり。途中で変えても届き、古いホストなら出さない
+  const rule = old => guest.evaluate(old => {
+    if (old) CLIENT.table = null;
+    document.getElementById('menuRule').click();
+    const s = document.getElementById('ruleOverlay').innerText; document.getElementById('ruleOverlay').classList.add('hidden');
+    return [/赤ドラ: あり/.test(s), /赤ドラ: なし/.test(s), /表示できません/.test(s)];
+  }, old);
   await until('切った後は案内が消える', async () => !/あなたの番/.test(await guest.innerText('#msg')));
+  assert.deepEqual(await rule(), [true, false, false]);
+  await host.evaluate(() => { RULES.aka = false; NET.pushStates(); });
+  await until('変えた決まり', () => guest.evaluate(() => CLIENT.table && CLIENT.table.rules.aka === false));
+  assert.deepEqual(await rule(), [false, true, false]);
+  await host.evaluate(() => { RULES.aka = true; });
+  assert.deepEqual(await rule(true), [false, false, true]);
   await guest.evaluate(() => { UI.autoPlay = true; if (AUTO.call) AUTO.call(); else if (AUTO.turn) AUTO.turn(); });
   const mine = await guest.evaluate(() => G.players[0].cut.length + G.kyoku * 100 + G.honba * 1000);
   await until('参加者の CPU 自動が続く', () => guest.evaluate(m => {

@@ -4260,7 +4260,7 @@ const NET={
     SEATNAMES=[this.hostName,null,null,null];
     for(const c of this.clients.values()){SEATS[c.seat]='remote';SEATNAMES[c.seat]=c.name;}
     for(let i=1;i<4;i++)if(SEATS[i]==='cpu')SEATNAMES[i]=NAMES[i];
-    this.toAll({t:'start',len:GAME_LENGTH,rules:Object.assign({},RULES)});
+    this.toAll({t:'start'});
   },
   ACT_TIMEOUT:45000, // リモート操作の無応答タイムアウト(ms)
   seatClientId(seat){
@@ -4309,7 +4309,7 @@ const NET={
 };
 function buildStateFor(seat){
   return {t:'state',seat,
-    voice:G.lastVoice||null,
+    voice:G.lastVoice||null,len:GAME_LENGTH,rules:RULES,
     kyoku:shownKyoku(),honba:G.honba,sticks:G.sticks,wallN:G.wall.length,
     doraInds:G.doraInds,doraRed:G.doraRed,dealer:G.dealer,turn:G.turn,msg:lastMsg,
     players:G.players.map(p=>({name:p.name,score:p.score,riichi:p.riichi,
@@ -4342,7 +4342,7 @@ const CLIENT={
       case 'notice':document.getElementById('msg').textContent=m.text||'';break;
       case 'start':
         this.active=true;
-        this.table=m.rules&&typeof m.rules==='object'?{len:m.len,rules:m.rules}:null;   // ルール説明に出すだけ
+        this.table=null;
         SND.play('game');
         document.getElementById('lobbyOverlay').classList.add('hidden');
         document.getElementById('startScreen').classList.add('hidden');
@@ -4375,6 +4375,7 @@ const CLIENT={
       }
     }catch(e){}
     this.lastState=st;
+    this.table=st.rules&&typeof st.rules==='object'?{len:st.len,rules:st.rules}:null;   // ルール説明に出すだけ。古いホストは送ってこない
     const my=st.seat;
     G.kyoku=st.kyoku;G.honba=st.honba;G.sticks=st.sticks;
     G.wall=new Array(st.wallN);G.doraInds=st.doraInds;G.uraInds=[];G.doraRed=st.doraRed||[];G.uraRed=[];
@@ -4802,7 +4803,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     ['未採用のルール',[
       'ダブロン、責任払い(包)、人和、役ひとつでのダブル役満は採用していない。',
       '暗槓に対する搶槓(国士無双の例外を含む)も採用していない。',
-      '赤ドラ・オープンリーチ・アガリ放棄などの特殊ルールもなし。',
+      'オープンリーチ・アガリ放棄などの特殊ルールもなし。',
     ]],
     ['推奨環境',[
       '画面は <b>360×640 以上</b>を推奨(それ未満でも遊べますが、卓の中の文字が小さくなります)。',
@@ -4827,8 +4828,10 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       let rh='';
       // 現在の設定(メニューで変更した内容がそのまま反映される)
       const yn=v=>v?'あり':'なし';
-      const tb=CLIENT.active&&CLIENT.table,RU=tb?tb.rules:RULES,LEN=tb?tb.len:GAME_LENGTH;   // 参加中はホストの卓の決まり
+      const tb=CLIENT.active?CLIENT.table:null,RU=tb?tb.rules:RULES,LEN=tb?tb.len:GAME_LENGTH;   // 参加中はホストの卓の決まり
       rh+='<div class="ykSec">現在の設定</div>';
+      if(CLIENT.active&&!tb)rh+='<div class="ruleItem">ホストのアプリが古いため、卓の設定を表示できません。</div>';
+      else{
       rh+='<div class="ruleItem">対局: <b>'+(LEN===8?'半荘戦(東1〜南4局)':'東風戦(東1〜4局)')+'</b>'
         +' / CPUの強さ: <b>'+({easy:'甘い',normal:'標準',hard:'手強い'}[UI.cpuLevel]||'標準')+'</b></div>';
       rh+='<div class="ruleItem">喰いタン: <b>'+yn(RU.kuitan)+'</b>'
@@ -4839,6 +4842,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
         +' / 役満の複合: <b>'+yn(RU.yakumanSum)+'</b>'
         +' / 赤ドラ: <b>'+yn(RU.aka)+'</b>'
         +' / アガリやめ: <b>'+yn(RU.agariyame)+'</b></div>';
+      }
       rh+='<div class="ruleItem"><span class="dim">これらはメニューの「設定」で変更できます。'
         +'以下の説明は初期設定にもとづく内容です。</span></div>';
       for(const [sec,list] of RULE_INFO){
