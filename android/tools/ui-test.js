@@ -152,6 +152,15 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   CLIENT.showOverlayHtml('<h2>流局</h2><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);CLIENT.showOverlayHtml('<h2>終局</h2><table class="rankTable"></table><button class="btn" id="ovBtn">次へ</button>');r.push(!!resultCd);
   G.players.forEach((p,i)=>p.riichi=keep[i]);ov.classList.toggle('hidden',hid);SND.play(was||'title');render();return r;}),
   ['game','riichi','riichi','game','game','game','end','title',true,false]);
+ // 結果を先に閉じても次の局までリーチの曲へ戻さない / 再戦の参加者 / 続きからの再開 / 二重に隠しても戻る / 音の準備の失敗で描画を止めない
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],was=SND.bgmName,keep=G.players.map(p=>p.riichi),ov=document.getElementById('overlay'),hid=ov.classList.contains('hidden');
+  const set=s=>{G.players.forEach((p,i)=>p.riichi=i===s);render();r.push(SND.bgmName);};
+  SND.play('game');set(-1);set(1);SND.calm();ov.classList.add('hidden');set(1);set(-1);set(1);
+  const dice=showDiceRoll;showDiceRoll=async()=>{};SND.play('end');CLIENT.onMsg({t:'dice'});showDiceRoll=dice;r.push(SND.bgmName);
+  SND.calm();SND.play('title');playHand({cur:0,needDraw:false}).catch(()=>{});SESSION++;r.push(SND.bgmName);
+  SND.init();const c=SND.ctx;if(c){SND.play('game');SND.pauseAll();SND.pauseAll();SND.resumeAll();r.push(!!SND.bgmTimer);const n=SND._newSong;SND._newSong=()=>{throw Error('x');};set(-1);set(2);SND._newSong=n;}
+  G.players.forEach((p,i)=>p.riichi=keep[i]);ov.classList.toggle('hidden',hid);SND.play(was||'title');render();return r;}),
+  ['game','riichi','game','game','riichi','game','riichi',true,'game','riichi']);
  ok('曲の切り替え');
  // 狭い画面で、札と帯が副露を隠さない
  for(const [w,h] of [[320,568],[360,640],[640,360],[393,830]]){

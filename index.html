@@ -2250,6 +2250,7 @@ async function playHand(resume){
   let cur,needDraw,rinshanNext;
   if(resume){                       // 中断していた局の途中から続ける
     cur=resume.cur;needDraw=resume.needDraw;rinshanNext=!!resume.rinshanNext;
+    SND._calm=false;SND.play(G.players.some(p=>p.riichi)?'riichi':'game');   // 再開は startHand を通らない
     render();
     setMsgTemp('前回の続きから再開します');
     await wait(600);
@@ -3383,7 +3384,7 @@ const SND={
   /* 音量を反映(0〜1)。UI.volMaster=全体, UI.volBgm=BGM */
   /* 画面が隠れたら音を止める(背面に回ったときに鳴り続けないように) */
   pauseAll(){
-    this._wasPlaying=!!this.bgmTimer;
+    if(this.bgmTimer)this._wasPlaying=true;   // 画面とアプリの両方から続けて呼ばれても忘れない
     this.stopBgm(true);              // 曲名は保持して再開できるようにする
     try{if(typeof speechSynthesis!=='undefined'&&speechSynthesis)speechSynthesis.cancel();}catch(e){}
     try{if(typeof window!=='undefined'&&window.__ttsQueue)window.__ttsQueue.length=0;}catch(e){}
@@ -3679,7 +3680,7 @@ const SND={
     this.stopBgm(true);
     const song=BGM.songs[name];
     if(!song)return;
-    this._newSong(song.vol);
+    try{this._newSong(song.vol);}catch(e){return;}   // 音の準備に失敗した環境でも対局は続ける
     this._bar=name==='game'?this._gameBar:0;   // 対局の曲は、リーチの後も続きの段から
     this._t=this.ctx.currentTime+.12;
     const tick=()=>{
@@ -3696,14 +3697,19 @@ const SND={
     tick();
     this.bgmTimer=setInterval(tick,260);
   },
-  /* 誰かがリーチしている間は曲を替える。対局の曲が鳴っているときだけ働く */
+  /* 誰かがリーチしている間は曲を替える。対局の曲が鳴っているときだけ働く。
+     結果が出たら対局の曲へ戻し、次の局(誰もリーチしていない卓)を見るまで替えない */
+  _calm:false,
   mood(){
-    if(this.bgmName!=='game'&&this.bgmName!=='riichi')return;
-    if(!document.getElementById('overlay').classList.contains('hidden'))return;   // 結果を見ている間は calm() のまま
-    const want=G.players.some(p=>p.riichi)?'riichi':'game';
-    if(want!==this.bgmName)this.play(want);
+    try{   // render() から呼ぶので、曲の失敗で対局を止めない
+      const on=G.players.some(p=>p.riichi);
+      if(!on)this._calm=false;
+      if(this.bgmName!=='game'&&this.bgmName!=='riichi')return;
+      const want=on&&!this._calm?'riichi':'game';
+      if(want!==this.bgmName)this.play(want);
+    }catch(e){}
   },
-  calm(){if(this.bgmName==='riichi')this.play('game');},
+  calm(){this._calm=true;try{if(this.bgmName==='riichi')this.play('game');}catch(e){}},
   stopBgm(keepName){
     if(this.bgmTimer){clearInterval(this.bgmTimer);this.bgmTimer=null;}
     this._endSong();
@@ -4690,6 +4696,7 @@ const CLIENT={
         this.onAsk(m);break;
       case 'overlay':this.showOverlayHtml(m.html);break;
       case 'dice':
+        SND.play('game');   // 「もう一度」では start が来ないので、終局の曲のままにしない
         document.getElementById('overlay').classList.add('hidden');
         showDiceRoll(m.dice,m.cap).catch(()=>{});
         break;
@@ -5561,6 +5568,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   document.getElementById('menuYaku').onclick=()=>{menuOv.classList.add('hidden');openYaku();};
   document.getElementById('menuGloss').onclick=()=>{menuOv.classList.add('hidden');openGloss();};
   function abortGame(){
+    SND.calm();
     SESSION++;               // 進行中のsleepを全て無効化
     abortAllInputs();        // 入力待ちのプロミスをrejectし、古いループを完全に解放
     AUTO.turn=AUTO.call=AUTO.pass=null;   // 残すと、次の対局で押したときに古い問いへ答える
