@@ -4465,6 +4465,7 @@ const NET={
   available(){return typeof location!=='undefined'&&(location.protocol==='http:'||location.protocol==='https:');},
   send(o){try{if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify(o));}catch(e){}},
   close(){
+    if(UI.idleAuto&&setAutoPlay)setAutoPlay(false);   // 無操作で入ったCPU自動を、一人の対局へ持ち越さない
     try{this.ws&&this.ws.close();}catch(e){}
     this.ws=null;this.mode=null;this.started=false;this.joinBase=null;
     this.clients.clear();this.pend.clear();
@@ -4640,7 +4641,9 @@ const CLIENT={
         {const e=document.getElementById('menuRole');if(e)e.textContent='ゲストとして対局中';}
         break;
       case 'state':this.applyState(m);break;
-      case 'ask':this.onAsk(m);break;
+      case 'ask':
+        document.getElementById('overlay').classList.add('hidden');   // 結果を読んだままでも、手番の卓を隠さない
+        this.onAsk(m);break;
       case 'overlay':this.showOverlayHtml(m.html);break;
       case 'dice':
         document.getElementById('overlay').classList.add('hidden');
@@ -5880,6 +5883,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       ba.classList.toggle('on',TILE_FACE==='art');
       bp.classList.toggle('on',TILE_FACE==='pattern');
       bt.classList.toggle('on',TILE_FACE==='text');
+      for(const id of ['yakuOverlay','glossOverlay','ruleOverlay'])reface(document.getElementById(id),TILE_FACE);   // 例の牌は起動時に1回だけ作るので
       render();
     };
     ba.onclick=()=>{TILE_FACE='art';sync();};

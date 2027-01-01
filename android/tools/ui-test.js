@@ -139,6 +139,9 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   r.push(UI.autoPlay,cpuLevel(0),document.getElementById('autoLvLabel').textContent);setAutoPlay(false);setAutoPlay(true);r.push(cpuLevel(0));setAutoPlay(false);
   NET.mode='host';NET.started=false;r.push(IDLE.sec());NET.started=true;r.push(IDLE.sec());NET.started=false;NET.mode='solo';NET.send=send;UI.autoTimeout=30;UI.autoLevel='normal';return r;}),
   [false,0,true,true,'normal','自分: 標準','hard',0,.3]);
+ assert.deepEqual(await p.evaluate(()=>{const r=[];NET.mode='client';setAutoPlay(true,'idle');NET.close();r.push(UI.autoPlay,UI.idleAuto,document.getElementById('autoToggle')?document.getElementById('autoToggle').classList.contains('on'):false);
+  setAutoPlay(true);NET.close();r.push(UI.autoPlay);setAutoPlay(false);NET.mode='solo';
+  const n=()=>document.querySelectorAll('#yakuOverlay .art').length;document.getElementById('facePat').click();r.push(n());document.getElementById('faceArt').click();r.push(n()===document.querySelectorAll('#yakuOverlay .tile[data-k]').length&&n()>100);return r;}),[false,false,false,true,0,true]);
  ok('無操作の切り替え');
  // 狭い画面で、札と帯が副露を隠さない
  for(const [w,h] of [[320,568],[360,640],[640,360],[393,830]]){
