@@ -59,7 +59,7 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
  ok('打牌のヒント');
  // 手が進む牌: 二三四萬 三四五筒 三四五索 七八索 白白 + 北 → 北を切って六九索の 8 枚
  assert.deepEqual(await p.evaluate(()=>{deal();const me=G.players[0];G.doraInds=[0];me.melds=[];me.red=[];me.hand=[1,2,3,11,12,13,20,21,22,24,25,31,31,30];me.drawn=30;me.disc=[{k:0}];render();
-  const r=HINT.calc(null,false);HINT.write(r);return [r.k,r.g,document.getElementById('msg').textContent];}),[30,{kinds:2,tiles:8},'あと1枚で和了(聴牌) / おすすめ北待ち 2種8枚']);
+  const r=HINT.calc(null,false);HINT.write(r);return [r.k,r.g,document.getElementById('msg').textContent];}),[30,{kinds:2,tiles:8},'あと1枚で和了(聴牌) / おすすめ待ち 2種8枚']);
  ok('手が進む牌');
  // 3 鳴きなし
  p=await open();
@@ -95,7 +95,7 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   r.push(set([0,8,9,17,18,26,27,28,29,30,31,32,33]));         // 国士十三面
   r.push(set([0,1,5,9,12,16,18,22,27,28,29,30,31]));          // 聴牌でない
   me.hand=two;me.riichi=false;UI.wait=false;render();r.push(bar(),lastMsg);UI.wait=true;return r;}),
-  ['待ち44/2','待ち24/2','待ち24/2',null,'待ち22ツモのみ/2',true,'待ち22/2','待ち22役なし/2','待ち13種 38枚/0',null,null,'']);
+  ['待ち44/2','待ち24/2','待ち24/2',null,'待ちツモのみ22/2',true,'待ち22/2','待ち役なし22/2','待ち13種 38枚/0',null,null,'']);
  assert.deepEqual(await p.evaluate(()=>{const r=[],m=()=>[...document.querySelectorAll('.lastCut')].map(e=>e.parentNode.id+':'+[...e.parentNode.children].indexOf(e)).join();
   deal();r.push(m());draw(1);cut(1,G.players[1].hand[0]);r.push(m());draw(2);r.push(m());cut(2,G.players[2].hand[0]);r.push(m());
   const k=G.players[2].disc.pop().k,q=G.players[0];q.hand.splice(0,2);q.melds.push({type:'pon',tiles:[k,k,k],base:k,from:2});render();r.push(m());
@@ -114,7 +114,41 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
    const a=document.querySelector('.waitBar').getBoundingClientRect(),hit=e=>{const b=e.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom-.5&&b.top<a.bottom-.5;};
    return [...document.querySelectorAll('.abtn,#hand .tile,#myMelds .tile,#hand .tinfo>*')].filter(hit).map(e=>e.className);}),[],w+'x'+h);
   await q.context().close();}
+ // 参加者は、ホストの卓の喰いタンで役の有無を見る。鳴いてもツモなら役が付く待ちは「ツモのみ」
+ assert.deepEqual(await p.evaluate(()=>{const r=[],bar=()=>document.querySelector('.waitBar').textContent;deal();const me=G.players[0];G.doraInds=[33];me.red=[];me.disc=[];me.cut=[];me.drawn=null;
+  const set=(h,m)=>{me.hand=h;me.melds=m;render();return bar();};
+  const tan=[1,2,3,11,12,13,20,20,22,23],pon=[{type:'pon',tiles:[14,14,14],base:14,from:1}];
+  RULES.kuitan=false;r.push(set(tan,pon));NET.mode='client';CLIENT.table={len:4,rules:{kuitan:true}};render();r.push(bar());
+  RULES.kuitan=true;CLIENT.table.rules.kuitan=false;render();r.push(bar(),RULES.kuitan);CLIENT.table=null;render();r.push(bar());NET.mode='solo';
+  r.push(set([10,10,10,21,21,21,5,5,26,26],[{type:'chi',tiles:[0,1,2],base:0,from:3}]));
+   r.push(set([1,2,3,31,31,5,5],[{type:'chi',tiles:[0,1,2],base:0,from:3},{type:'chi',tiles:[12,13,14],base:12,from:3}])+([...document.querySelectorAll('.waitBar>.w')].map(e=>e.classList.contains('ng')).join()==='false,true'?'/札の後が薄い':'/'));return r;}),
+  ['待ち役なし44','待ち44','待ち役なし44',true,'待ち44','待ちツモのみ22','待ち2役なし2/札の後が薄い']);
  ok('待ちの帯・最後の牌の印・役の説明');
+ // 牌の絵: 全種類が別の切り出しで、赤は専用の絵。結果のHTMLは古い版でも出る形で送り、受けた側の設定で描く
+ assert.deepEqual(await p.evaluate(()=>{const r=[TILE_FACE,new Set([...Array(34).keys()].map(k=>tileDiv(k).innerHTML).concat([4,13,22].map(k=>tileDiv(k,'',true).innerHTML))).size];
+  let sent='';const m=NET.mode,s=NET.started,f=NET.toAll;NET.mode='host';NET.started=true;NET.toAll=o=>sent=o.html;NET.sendOverlay('<div class="handRow">'+tileDiv(13,'winT',true).outerHTML+tileDiv(31).outerHTML+'</div>');NET.mode=m;NET.started=s;NET.toAll=f;
+  r.push(/class="art"|artT/.test(sent),/dot/.test(sent));fillResult(sent);const q=document.querySelectorAll('#resBody .tile');r.push(q[0].className,!!q[0].querySelector('.art'));
+  document.getElementById('facePat').click();r.push(JSON.parse(PREFS.dump()).face,JSON.parse(PREFS.dump()).art,!!document.querySelector('#hand .art'));PREFS.save();
+  TILE_FACE='art';PREFS.load();r.push(TILE_FACE);localStorage.setItem(PREFS.key,JSON.stringify({v:1,face:'pattern'}));PREFS.load();r.push(TILE_FACE);
+  localStorage.setItem(PREFS.key,JSON.stringify({v:1,face:'text'}));PREFS.load();r.push(TILE_FACE);localStorage.removeItem(PREFS.key);TILE_FACE='art';return r;}),
+  ['art',37,false,true,'tile pin red5 winT artT',true,'pattern',false,false,'pattern','art','text']);
+ ok('牌の絵');
+ // 無操作: 一人のときは切り替えない。LANでは切り替わり、強さは標準
+ assert.deepEqual(await p.evaluate(async()=>{const r=[];UI.autoTimeout=.3;UI.autoLevel='hard';UI.autoPlay=false;NET.mode='solo';
+  IDLE.begin();r.push(IDLE.watching,IDLE.sec());NET.mode='client';const send=NET.send;NET.send=()=>{};IDLE.begin();r.push(IDLE.watching);await new Promise(f=>setTimeout(f,900));
+  r.push(UI.autoPlay,cpuLevel(0),document.getElementById('autoLvLabel').textContent);setAutoPlay(false);setAutoPlay(true);r.push(cpuLevel(0));setAutoPlay(false);
+  NET.mode='host';NET.started=false;r.push(IDLE.sec());NET.started=true;r.push(IDLE.sec());NET.started=false;NET.mode='solo';NET.send=send;UI.autoTimeout=30;UI.autoLevel='normal';return r;}),
+  [false,0,true,true,'normal','自分: 標準','hard',0,.3]);
+ ok('無操作の切り替え');
+ // 狭い画面で、札と帯が副露を隠さない
+ for(const [w,h] of [[320,568],[360,640],[640,360],[393,830]]){
+  const q=await open({viewport:{width:w,height:h}});
+  for(const n of [2,3,4])assert.deepEqual(await q.evaluate(n=>{deal();const me=G.players[0];me.red=[];me.drawn=null;me.hand=[[24,25,20,21,22,15,15],[24,25,15,15],[23]][n-2];me.cut=[23];me.disc=[{k:23}];
+   me.melds=[1,2,3,4].slice(0,n).map(i=>({type:'pon',tiles:[i,i,i],base:i,from:1}));render();
+   const e=document.querySelector('.waitBar');if(!document.querySelector('.furiten'))return 'フリテンでない';if(!e)return 'なし';const a=e.getBoundingClientRect();
+   return [...document.querySelectorAll('#myMelds .tile')].filter(x=>x.getBoundingClientRect().left<a.right-.5).length;},n),w===640&&n===4?'なし':0,w+'x'+h+' 副露'+n);
+  await q.context().close();}
+ ok('狭い画面の副露');
  p=await open();
  // 5b
  assert.deepEqual(await p.evaluate(()=>{deal();GAME_LENGTH=4;G.kyoku=4;G.dealer=3;G.honba=2;G.lastWasDraw=false;advanceRound(false);render();
