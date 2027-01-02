@@ -119,7 +119,7 @@ const until = async (what, f) => {
   await until('読み上げの準備', () => host.evaluate(() => window.__nativeTTS === true));
   step('設定と成績の保存・結果画面の赤ドラ');
 
-  await host.click('#hostBtn');
+  await host.click('#hostBtn'); await host.click('#whereLan');   // アプリに入っている中継の住所で、行き先を聞く窓が出る
   await host.fill('#nameInput', '親');
   await host.click('#nameOk');
   await until('PIN と URL', async () => /http:[^]*入室PIN: \d/.test(await host.innerText('#lobbyInfo')));

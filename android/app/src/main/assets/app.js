@@ -17,8 +17,8 @@
     });
   })(15);
 
-  /* WAN 対戦の中継の住所（relay/）。空なら WAN の画面を出さない。読み直しで部屋が消えたときのため、常駐の印は毎回下ろす */
-  if(typeof window.__relay!=='string')window.__relay='';
+  /* WAN 対戦の中継の住所（relay/ を Cloudflare に置いたもの。秘密ではない）。空なら WAN の画面を出さない。読み直しで部屋が消えたときのため、常駐の印は毎回下ろす */
+  if(typeof window.__relay!=='string')window.__relay='wss://jongen-relay.jongen.workers.dev';
   get('/app/wan?on=0');
 
   var el=function(id){return document.getElementById(id);};

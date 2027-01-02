@@ -19,9 +19,11 @@ const until = async (what, f, ms = 20000) => {
   throw new Error('待っても来ない: ' + what);
 };
 (async () => {
-  const relay = await startRelay({ AWAY_MS: 30000 });
+  // RELAY=wss://… なら、置いてある本物の中継で試す。落とすことはできないので、代わりに全員の接続を同時に切る
+  const live = process.env.RELAY, cut = () => Promise.all(pages.map(p => p.evaluate(() => { if (NET.ws) NET.ws.close(); }))).then(() => sleep(1000));
+  const relay = live ? { url: live, down: cut, up() {}, restart: cut, stop() {} } : await startRelay({ AWAY_MS: 30000 });
   await until('サーバー', () => log.includes('READY'));
-  const b = await chromium.launch({ args: ['--proxy-server=direct://', '--proxy-bypass-list=*'] });
+  const b = await chromium.launch({ ...(live && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1' } } : { args: ['--proxy-server=direct://', '--proxy-bypass-list=*'] }) });
   const errors = [];
   const open = async size => {
     const c = await b.newContext({ viewport: size, hasTouch: true });
@@ -55,7 +57,7 @@ const until = async (what, f, ms = 20000) => {
   step('掲示板と番号で入る');
 
   // ロビーで中継が落ちて立て直されても、同じ席のまま続く
-  await relay.down(); await until('切れた案内', async () => /つなぎ直し/.test(await txt(a, 'lobbyTitle') + await txt(c, 'lobbyTitle'))); await relay.up();
+  await relay.down(); if (!live) await until('切れた案内', async () => /つなぎ直し/.test(await txt(a, 'lobbyTitle') + await txt(c, 'lobbyTitle'))); await relay.up();
   await until('全員戻る', async () => await h.evaluate(() => WAN.ready && NET.clients.size === 2 && [...NET.clients.keys()].every(i => WAN.live.has(i))), 30000);
   assert.deepEqual(await h.evaluate(() => [...NET.clients.values()].map(x => [x.name, x.seat]).sort()), [['乙', 2], ['甲', 1]].sort());
   step('ロビーで中継の立て直し');
