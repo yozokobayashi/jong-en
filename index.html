@@ -1902,7 +1902,7 @@ const SAVE={
 /* ---------------- 対局履歴 ---------------- */
 const HIST={
   key:'mahjongHist_v1',max:20,   /* Pro版では PRO.set() が上限を引き上げる */
-  load(){try{return JSON.parse(localStorage.getItem(this.key))||[];}catch(e){return [];}},
+  load(){try{const a=JSON.parse(localStorage.getItem(this.key));return Array.isArray(a)?a.filter(e=>e&&typeof e==='object'):[];}catch(e){return [];}},
   add(e){try{const a=this.load();a.unshift(e);localStorage.setItem(this.key,JSON.stringify(a.slice(0,this.max)));}catch(err){}},
   clear(){try{localStorage.removeItem(this.key);}catch(e){}},
 };
@@ -4928,6 +4928,35 @@ function cleanHtml(html){
   return t.innerHTML;
 }
 
+/* 届いた卓・履歴・声は、形と大きさを確かめてから使う(壊れた知らせで固まったり、保存した履歴が開けなくなったりしない) */
+const SAFE={
+  int:(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b,
+  str:(v,n)=>v===undefined||v===null||typeof v==='string'&&v.length<=n,
+  list:(v,n,f)=>Array.isArray(v)&&v.length<=n&&v.every(f),
+  tile:v=>SAFE.int(v,0,33),
+  state(s){
+    const {int,str,list,tile}=this,opt=(v,f)=>v===undefined||v===null||f(v),bool=v=>typeof v==='boolean';
+    return !!s&&int(s.seat,0,3)&&int(s.dealer,0,3)&&int(s.turn,0,3)&&int(s.kyoku,0,99)&&int(s.honba,0,999)&&int(s.sticks,0,999)
+      &&int(s.wallN,0,136)&&list(s.doraInds,5,tile)&&opt(s.doraRed,v=>list(v,5,bool))&&str(s.msg,200)
+      &&list(s.myHand,14,tile)&&opt(s.myDrawn,tile)&&opt(s.myRed,v=>list(v,14,tile))&&opt(s.myFuriten,v=>list(v,2,bool))
+      &&list(s.players,4,p=>!!p&&typeof p.name==='string'&&p.name.length<=60&&int(p.score,-1e7,1e7)&&int(p.handN,0,14)
+        &&list(p.disc,40,d=>!!d&&tile(d.k))&&opt(p.cut,v=>list(v,40,tile))
+        &&list(p.melds,4,m=>!!m&&/^(ankan|kakan|minkan|pon|chi)$/.test(m.type)&&list(m.tiles,4,tile)&&tile(m.base)&&opt(m.from,v=>int(v,0,3))&&opt(m.ck,tile)))
+      &&s.players.length===4;
+  },
+  hist(e){
+    if(!e||typeof e!=='object')return null;
+    const n=(v,a,b)=>this.int(v,a,b)?v:0,s=(v,l)=>typeof v==='string'?v.slice(0,l):'',d=n(e.d,0,8e15)||Date.now();
+    if(e.t==='win')return {t:'win',d,ky:s(e.ky,20),w:s(e.w,60),fr:e.fr?s(e.fr,60):null,tsumo:!!e.tsumo,
+      yaku:(Array.isArray(e.yaku)?e.yaku:[]).slice(0,30).filter(y=>y&&typeof y==='object').map(y=>({n:s(y.n,30),h:n(y.h,0,99)})),
+      han:n(e.han,0,999),fu:n(e.fu,0,999),ym:e.ym?1:0,lim:s(e.lim,20),pt:n(e.pt,0,1e7)};
+    if(e.t==='end')return {t:'end',d,len:e.len===8?8:4,
+      rows:(Array.isArray(e.rows)?e.rows:[]).slice(0,4).filter(r=>r&&typeof r==='object').map(r=>({n:s(r.n,60),s:n(r.s,-1e7,1e7)}))};
+    return null;
+  },
+  voice:w=>/^(ポン|チー|カン|リーチ|ダブルリーチ|ロン|ツモ)$/.test(w),
+};
+
 /* ---- 参加者(クライアント) ---- */
 const CLIENT={
   active:false,mySeat:0,lastState:null,table:null,
@@ -4996,7 +5025,7 @@ const CLIENT={
       case 'lobby':showLobbyClient('ホストの開始を待っています…',m.players||[]);break;
       case 'moved':this.exit('別の画面でこの席に戻りました');break;
       case 'hostgone':this.exit('ホストが部屋を閉じました');break;
-      case 'hist':if(m.e)HIST.add(m.e);break;
+      case 'hist':{const e=SAFE.hist(m.e);if(e)HIST.add(e);break;}
       case 'notice':
         if(/^応答がないためCPUが代打しています/.test(m.text||''))this.tidy();   // 自分の席あて
         if(askMsg)setMsgTemp(m.text||'',4000,true);   // 選んでいる間なら、少し見せてから問いへ戻す
@@ -5012,7 +5041,7 @@ const CLIENT={
         document.body.classList.add('clientMode');
         {const e=document.getElementById('menuRole');if(e)e.textContent='ゲストとして対局中';}
         break;
-      case 'state':this.applyState(m);break;
+      case 'state':if(SAFE.state(m))this.applyState(m);break;
       case 'ask':
         document.getElementById('overlay').classList.add('hidden');   // 結果を読んだままでも、手番の卓を隠さない
         this.onAsk(m);break;
@@ -5021,7 +5050,7 @@ const CLIENT={
         this.tidy();        // ホストのやり直しで残った古い問い
         SND.play('game');   // 「もう一度」では start が来ないので、終局の曲のままにしない
         document.getElementById('overlay').classList.add('hidden');
-        showDiceRoll(m.dice,m.cap).catch(()=>{});
+        if(SAFE.list(m.dice,2,v=>SAFE.int(v,1,6))&&m.dice.length===2)showDiceRoll(m.dice,String(m.cap||'').slice(0,80)).catch(()=>{});
         break;
     }
   },
@@ -5034,7 +5063,7 @@ const CLIENT={
     }catch(e){}
     // 鳴き・リーチの声(ホストから届いた発声情報をそのまま再生)
     try{
-      if(st.voice&&st.voice.n!==this._voiceSeq){
+      if(st.voice&&st.voice.n!==this._voiceSeq&&SAFE.voice(st.voice.w)){
         this._voiceSeq=st.voice.n;
         const disp=(st.voice.s-st.seat+4)%4;      // 自分視点の席に変換
         SEAT_VOICE[disp]=st.voice.v;              // ホストと同じ声を使う
@@ -5111,7 +5140,7 @@ const CLIENT={
     const foot=document.getElementById('resFoot');
     if(foot){ // ゲストは操作せず閉じるだけ(放置しても自動で閉じる)
       for(const e of [...foot.querySelectorAll('button')])e.remove();      // 順位の行は残す
-    foot.insertAdjacentHTML('beforeend','<button class="btn" id="ovBtn">閉じる</button>');
+      foot.insertAdjacentHTML('beforeend','<button class="btn" id="ovBtn">閉じる</button>');
       const b=foot.querySelector('#ovBtn');
       let cd=null;
       const final=/rankTable/.test(html);
@@ -5836,8 +5865,9 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       return;
     }
     let h='';
-    for(const e of a){
-      if(e.t==='stat')continue;   // 成績用の記録は履歴には出さない
+    for(const raw of a){
+      const e=SAFE.hist(raw);     // 前の版で受け取った壊れた記録があっても開けるように
+      if(!e)continue;             // 成績用の記録は履歴には出さない
       const dt=new Date(e.d);
       const ds=(dt.getMonth()+1)+'/'+dt.getDate()+' '
         +String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');

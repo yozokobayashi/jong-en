@@ -103,5 +103,24 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
  // 参加者が案内を読んでいる間に始まったら、案内は閉じる
  assert.equal(await p.evaluate(()=>{document.getElementById('lobbyFar').click();const a=document.getElementById('menuOverlay').classList.contains('hidden');NET.mode='client';CLIENT.onMsg({t:'start',len:4});return !a&&document.getElementById('menuOverlay').classList.contains('hidden');}),true);
  ok('離れた人と遊ぶ案内');
+ // 参加者に届く知らせ: 本物の卓は1局分すべて通り、壊れたもの・大きすぎるものは捨てる
+ p=await open();
+ const sf=await p.evaluate(async()=>{const E=id=>document.getElementById(id);E('startScreen').classList.add('hidden');UI.motion=false;UI.autoPlay=true;
+  const st=window.setTimeout;window.setTimeout=(f,ms,...a)=>st(f,0,...a);showOverlay=async()=>{};showDiceRoll=async()=>{};showFinalOverlay=async()=>{};
+  let n=0;const bad=[],hist=[];const real=NET.pushStates;
+  NET.toAll=m=>{if(m.t==='hist')hist.push(JSON.parse(JSON.stringify(m.e)));};
+  NET.pushStates=()=>{if(!G.players.length)return;for(let s=0;s<4;s++){n++;const m=JSON.parse(JSON.stringify(buildStateFor(s)));if(!SAFE.state(m)&&bad.length<2)bad.push(JSON.stringify(m).slice(0,1500));}};
+  NET.mode='host';NET.started=true;NET.refreshSeats=()=>{SEATS=['local','cpu','cpu','cpu'];};GAME_LENGTH=4;PREFS.len=4;G.over=false;await gameLoop();
+  window.setTimeout=st;const one=JSON.parse(JSON.stringify(buildStateFor(0)));NET.pushStates=real;
+  const no=f=>{const m=JSON.parse(JSON.stringify(one));f(m);return !SAFE.state(m);};
+  const kept=hist.every(e=>{const a=SAFE.hist(e);return a&&Object.keys(a).filter(k=>k!=='t').every(k=>JSON.stringify(a[k])===JSON.stringify(e[k]));});
+  NET.mode='client';NET.started=false;HIST.clear();
+  for(const e of [{t:'win'},{t:'end',rows:5},{t:'x'},null,7])CLIENT.onMsg({t:'hist',e});
+  const len=HIST.load().length;localStorage.setItem(HIST.key,JSON.stringify([{t:'win'},{t:'end',rows:[null]},null,{t:'win',yaku:[{n:'立直',h:1}],w:'甲',ky:'東1局'}]));E('menuHist').click();
+  const said=[];SND.voice=w=>said.push(w);CLIENT.lastState=null;for(const w of ['ポン','変なことば'])CLIENT.onMsg(Object.assign({},one,{voice:{w,s:1,v:0,n:w}}));
+  return {n,bad,hist:hist.length,kept,ng:[no(m=>m.wallN=1e9),no(m=>m.players[1].handN=1e9),no(m=>m.players.pop()),no(m=>m.players[2].disc=null),no(m=>m.myHand=[99]),no(m=>m.players[0].melds=[{type:'pon'}]),no(m=>m.dealer='x')],len,rows:E('histScroll').querySelectorAll('.ykRow').length,said};});
+ assert.ok(sf.n>1000&&sf.hist>1,JSON.stringify([sf.n,sf.hist]));assert.deepEqual(sf.bad,[]);assert.equal(sf.kept,true);
+ assert.deepEqual([sf.ng,sf.len,sf.rows,sf.said],[[true,true,true,true,true,true,true],2,3,['ポン']]);
+ ok('参加者に届く知らせの検査');
  assert.deepEqual(errs,[]);await b.close();
 })().catch(e=>{console.error(e);process.exit(1);});
