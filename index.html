@@ -708,6 +708,41 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
   font-family:var(--f-gothic);
 }
 .modeBtn.on{color:#0e1512;background:var(--led);border-color:var(--led);font-weight:700}
+#menuKick{display:none}
+body.wanHost #menuBox:not(.inPage) #menuKick{display:block}
+#menuOverlay.atTitle #menuKick,#menuOverlay.again #menuKick{display:none!important}
+/* WAN対戦 */
+#whereOverlay{position:fixed;inset:0;z-index:62;background:rgba(6,10,8,.88);display:flex;align-items:center;justify-content:center;padding:16px}
+#whereOverlay.hidden{display:none}
+#whereBox{width:100%;max-width:340px;background:linear-gradient(180deg,#1d2620,#131a16);border:1px solid #3a4a40;border-radius:14px;padding:20px 18px;
+  display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 60px rgba(0,0,0,.8);max-height:92dvh;overflow-y:auto}
+#whereBox h2{font-family:var(--f-mincho);font-weight:800;font-size:18px;letter-spacing:.2em;text-indent:.2em;color:var(--ivory);text-align:center}
+#whereBox small{display:block;font-size:11px;font-weight:400;letter-spacing:0;margin-top:3px;opacity:.85}
+#joinCols,#joinWan,#joinLan{display:flex;flex-direction:column;gap:10px;min-width:0}
+body:not(.wanOk) #joinWan,body:not(.wanOk) #nearSec,body:not(.wanOk) .wanOnly{display:none}
+.joinRow{display:flex;gap:8px}
+#joinNo{flex:1;min-width:0;background:#0e1512;border:1px solid #3a4a40;border-radius:8px;padding:10px;font-size:20px;letter-spacing:.14em;text-align:center;font-family:var(--f-mono);color:var(--ivory);outline:none}
+#joinNo::placeholder{font-size:13px;letter-spacing:0;font-family:var(--f-gothic)}
+#joinNo:focus{border-color:var(--led)}
+.joinRow .btn{padding:9px 16px;font-size:13px}
+#boardReload{padding:2px 8px;font-size:12px}
+.boardRow{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:10px}
+.boardRow span:last-child{flex:0 0 auto;color:#aab8ae;font-size:12px}
+.wanNote{font-size:11px;line-height:1.6;color:#8a9a90}
+.wanNote:empty{display:none}
+#lobbyInfo .roomNo{display:block;font-size:34px;letter-spacing:.1em;line-height:1.3}
+#lobbyBoard{display:none;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:12.5px;color:#aab8ae}
+#lobbyBoard.on{display:grid}
+#lobbyBoard .wanNote{grid-column:1/-1}
+#boardSel{min-width:0;background:#0e1512;color:var(--ivory);border:1px solid #3a4a40;border-radius:8px;padding:9px 8px;font-size:13px;font-family:var(--f-gothic)}
+.lbRow.withOut{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.outBtn{background:none;border:1px solid #4a5a50;border-radius:8px;color:#d9b3a6;font-size:12px;padding:6px 12px;font-family:var(--f-gothic);cursor:pointer}
+@media (min-width:560px) and (max-height:600px){
+  body.wanHost #lobbyBox{max-width:660px;display:grid;grid-template-columns:1fr 1fr;grid-template-areas:'t t' 'i p' 'b p' 'b m' 's c';grid-template-rows:auto auto auto 1fr auto;gap:6px 18px;align-items:start}
+  body.wanHost #lobbyTitle{grid-area:t}body.wanHost #lobbyInfo{grid-area:i}body.wanHost #lobbyBoard{grid-area:b}body.wanHost #lobbyPlayers{grid-area:p}
+  body.wanHost #lobbyModeRow{grid-area:m;align-self:end}body.wanHost #lobbyStart{grid-area:s}body.wanHost #lobbyCancel{grid-area:c}
+}
+@media (min-width:640px) and (max-height:600px){body.wanOk #joinBox{max-width:740px}body.wanOk #joinCols{display:grid;grid-template-columns:1fr 1fr;gap:18px}}
 #menuLeave{display:none}
 body.clientMode #menuBox:not(.inPage) #menuLeave{display:block}
 body.clientMode #menuRestart,body.clientMode #menuTitle{display:none}
@@ -935,7 +970,7 @@ details.scoreDetail sup{font-size:9px}
       <button class="btn" id="resumeBtn" style="display:none">前回の続きから</button>
       <button class="btn" id="startBtn">対局開始</button>
       <div class="titleHint">設定・ルール・役一覧・成績は右上の ☰</div>
-      <div class="lanSec">LAN対戦(同一ネットワーク)</div>
+      <div class="lanSec" id="lanSec">LAN対戦(同一ネットワーク)</div>
       <div class="lanRow">
         <button class="btn ghost" id="hostBtn">部屋を作る</button>
         <button class="btn ghost" id="joinBtn">部屋に参加</button>
@@ -1018,16 +1053,38 @@ details.scoreDetail sup{font-size:9px}
     <button class="btn" id="pClose">閉じる</button>
   </div></div>
 
+  <div id="whereOverlay" class="hidden"><div id="whereBox">
+    <h2>部屋を作る</h2>
+    <button class="btn" id="whereWan">離れた人と<small>インターネットで、部屋番号を使って</small></button>
+    <button class="btn ghost" id="whereLan">近くの人と<small>同じWi-Fiにつないで</small></button>
+    <button class="btn ghost" id="whereCancel">やめる</button>
+  </div></div>
+
   <div id="joinOverlay" class="hidden"><div id="joinBox">
     <h2>部屋に参加</h2>
-    <div id="roomList"></div>
-    <button class="btn ghost" id="roomRescan">再検索</button>
-    <div class="menuSec">URLを入力して参加</div>
-    <div id="joinManualRow">
-      <input id="joinUrl" placeholder="http://192.168.x.x:8080">
-      <button class="btn" id="joinGo">参加</button>
+    <div id="joinCols">
+    <div id="joinWan">
+      <div class="menuSec">部屋番号で入る</div>
+      <div class="joinRow">
+        <input id="joinNo" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="6桁の番号">
+        <button class="btn" id="joinNoGo">入る</button>
+      </div>
+      <div class="menuSec">募集中の部屋 <button class="farLink" id="boardReload">更新</button></div>
+      <div id="boardList"></div>
+      <div class="wanNote">知らない人も参加する部屋です。手牌は部屋を作った人のスマホで管理するので、その人がアプリを改造すれば、のぞけてしまいます。</div>
     </div>
-    <button class="farLink" id="joinFar">離れた人と遊ぶには</button>
+    <div id="joinLan">
+      <div class="menuSec" id="nearSec">近くの部屋(同じWi-Fi)</div>
+      <div id="roomList"></div>
+      <button class="btn ghost" id="roomRescan">再検索</button>
+      <div class="menuSec">URLを入力して参加</div>
+      <div id="joinManualRow">
+        <input id="joinUrl" placeholder="http://192.168.x.x:8080">
+        <button class="btn" id="joinGo">参加</button>
+      </div>
+      <button class="farLink" id="joinFar">離れた人と遊ぶには</button>
+    </div>
+    </div>
     <button class="btn ghost" id="joinCancel">やめる</button>
   </div></div>
 
@@ -1039,6 +1096,7 @@ details.scoreDetail sup{font-size:9px}
       <button class="modeBtn on" id="lobbyModeTonpuu">東風戦</button>
       <button class="modeBtn" id="lobbyModeHanchan">半荘戦</button>
     </div>
+    <div id="lobbyBoard"><label for="boardSel">掲示板</label><select id="boardSel"></select><div class="wanNote" id="boardNote"></div></div>
     <button class="farLink" id="lobbyFar">離れた人と遊ぶには</button>
     <button class="btn ghost" id="lobbyPin">入室PINを使わない</button>
     <button class="btn" id="lobbyStart">対局開始(空席はCPU)</button>
@@ -1188,6 +1246,13 @@ details.scoreDetail sup{font-size:9px}
     <div id="farOverlay" class="helpPage hidden">
       <h2>離れた人と遊ぶ</h2>
       <div id="farScroll">
+        <div class="wanOnly">
+        <div class="ykSec">部屋番号で遊ぶ(かんたん)</div>
+        <div class="ruleItem"><b>1.</b> 1人が「部屋を作る」→「離れた人と」を選び、出てきた6桁の番号を伝える。</div>
+        <div class="ruleItem"><b>2.</b> ほかの人は「部屋に参加」でその番号を入れる。掲示板に載せた部屋なら、一覧から選べる。</div>
+        <div class="ruleItem">部屋を作った人のスマホが進行役です。その人がアプリを閉じると、対局も終わります。1日に遊べる回数には、みんなの合計で上限があります。</div>
+        <div class="ykSec">Tailscale で遊ぶ</div>
+        </div>
         <div class="ruleItem">同じWi-Fiにいない人とも、無料のアプリ <b>Tailscale</b>(テイルスケール)でスマホどうしをつなぐと「LAN対戦」で遊べます。Tailscale は別の会社のアプリで、遊ぶ人<b>全員</b>に必要です。</div>
         <div class="ykSec">はじめの1回だけ</div>
         <div class="ruleItem"><b>1.</b> 全員が Google Play(iPhone は App Store)で「Tailscale」を入れ、それぞれのアカウントでログインして、接続をオンにする。</div>
@@ -1203,6 +1268,10 @@ details.scoreDetail sup{font-size:9px}
         <div class="ruleItem">ほかのVPNアプリとは同時に使えません。</div>
       </div>
     </div>
+    <div id="kickOverlay" class="helpPage hidden">
+      <h2>参加者を外す</h2>
+      <div id="kickScroll"></div>
+    </div>
     <div id="yakuOverlay" class="helpPage hidden">
       <h2>役一覧</h2>
       <div id="yakuScroll"></div>
@@ -1214,6 +1283,7 @@ details.scoreDetail sup{font-size:9px}
       <button class="btn ghost" id="menuAgainBack">順位表に戻る</button>
       <button class="btn ghost" id="menuRestart">最初からやり直す</button>
       <button class="btn ghost" id="menuTitle">タイトルに戻る</button>
+      <button class="btn ghost" id="menuKick">参加者を外す</button>
       <button class="btn ghost" id="menuLeave">退出する</button>
     </div>
   </div></div>
@@ -4720,6 +4790,150 @@ function showNotice(text){
 }
 function escapeName(n){return String(n).replace(/[<>&"'`]/g,'').slice(0,12)||'ゲスト';}
 
+/* ============================================================
+   WAN対戦: 中継(relay/)を通して、離れた人とつなぐ。約束は android/docs/WAN.md
+   ホストの送信は 50ms ぶんを1通にまとめる(無料枠の節約)。切れている間も貯めて、戻ってから流す
+   ============================================================ */
+const WAN_WORDS=['だれでもどうぞ','初心者歓迎','のんびり','さくさく','東風で1回だけ','じっくり半荘'];
+const WAN={
+  on:false,room:'',rid:'',key:'',           // on=この部屋は中継を通す(ホストも参加者も)
+  q:[],last:new Map(),bytes:0,timer:null,ready:false,
+  seen:0,pinged:0,miss:0,tries:0,downAt:0,opened:0,live:new Set(),
+  word:-1,said:'',listedAt:0,peeked:0,heard:0,
+  base(){return typeof window!=='undefined'&&typeof window.__relay==='string'&&/^wss?:\/\//.test(window.__relay)?window.__relay.replace(/\/$/,''):'';},
+  why(code){return ({none:'その番号の部屋は見つかりません。番号を確かめてください',kicked:'この部屋からは外されています',crowded:'満席です',
+    busy:'何度も試したため、1分ほど待ってからもう一度お試しください',version:'アプリの版が違うためつながりません。新しい版に更新してください',
+    limit:'対戦のサーバーが使えません。今日の上限に達したときは、朝9時ごろにまた使えます。同じWi-Fiの対戦と一人の対局は今も遊べます',
+  })[code]||'対戦のサーバーにつながりませんでした。インターネットにつながっているか確かめて、少し待ってからもう一度お試しください。みんなで遊べる1日の上限に達しているときは、朝9時ごろにまた使えます';},
+  show(){return this.room.slice(0,3)+' '+this.room.slice(3);},
+  app(on){try{fetch('/app/wan?on='+(on?1:0)).catch(()=>{});}catch(e){}},
+  clear(){this.q=[];this.last.clear();this.bytes=0;if(this.timer)clearTimeout(this.timer);this.timer=null;},
+  off(){
+    const was=this.on;
+    this.clear();
+    Object.assign(this,{on:false,room:'',rid:'',key:'',ready:false,tries:0,downAt:0,word:-1,said:'',pinged:0,miss:0});
+    this.live.clear();
+    document.body.classList.remove('wanHost');
+    if(was)this.app(false);
+  },
+  /* ---- まとめ送り(ホスト) ---- */
+  push(o){
+    if(o.t!=='h2c'&&o.t!=='h2all'&&o.t!=='kick')return;
+    const s=JSON.stringify(o);
+    // 置き換えてよいのは、その人に届く最後の知らせが卓の様子のときだけ(問いや結果をまたいで順番を変えない)
+    if(o.t==='h2c'&&o.data.t==='state'){
+      const i=this.last.get(o.to);
+      if(i!==undefined){this.bytes+=s.length-this.q[i].length;this.q[i]=s;return;}
+      this.last.set(o.to,this.q.length);
+    }else if(o.t==='h2all')this.last.clear();
+    else this.last.delete(o.to);
+    this.q.push(s);this.bytes+=s.length;
+    if(!this.ready){if(this.q.length>500||this.bytes>2e6)this.clear();return;}   // 長く切れていたら捨てる(戻ったときに今の卓を送り直す)
+    if(this.bytes>48000||document.hidden)this.flush();
+    else if(!this.timer)this.timer=setTimeout(()=>this.flush(),50);
+  },
+  flush(){
+    if(this.timer){clearTimeout(this.timer);this.timer=null;}
+    if(!this.ready||!this.q.length||!NET.ws||NET.ws.readyState!==1)return;
+    let part=[],n=0;
+    const out=()=>{if(part.length)try{NET.ws.send('{"t":"m","l":['+part.join(',')+']}');}catch(e){}part=[];n=0;};
+    for(const s of this.q){if(n+s.length>120000)out();part.push(s);n+=s.length;}   // 切れている間に貯まったぶんは分けて送る
+    out();
+    this.clear();
+  },
+  raw(o){try{if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify(o));}catch(e){}},
+  /* 空席や掲示板の様子を中継へ。変わったときだけ */
+  info(){if(this.on&&!this.infoT)this.infoT=setTimeout(()=>{this.infoT=null;this.tell();},600);},
+  tell(){
+    if(!this.on||NET.mode!=='host'||!this.ready)return;
+    const o={t:'info',started:!!NET.started,len:GAME_LENGTH,free:Math.max(0,3-NET.clients.size),word:this.word},s=JSON.stringify(o);
+    if(s===this.said)return;
+    this.said=s;if(this.word>=0)this.listedAt=Date.now();
+    this.raw(o);
+  },
+  /* ---- つなぐ・つなぎ直す(ホスト) ---- */
+  host(onReady){
+    this.off();this.on=true;this.onReady=onReady;document.body.classList.add('wanHost');
+    this.link();
+  },
+  link(){
+    let ws;
+    try{ws=new WebSocket(this.base()+(this.room?'/r/'+this.room+'?v=1&host='+this.key+'&rid='+this.rid:'/new?v=1'));}catch(e){this.hostLost();return;}
+    NET.ws=ws;this.ready=false;this.opened=this.seen=Date.now();this.pinged=this.miss=0;
+    ws.onmessage=ev=>{
+      if(NET.ws!==ws)return;
+      this.seen=Date.now();
+      let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.t==='hb')return;
+      if(m.t==='hosted'){this.hosted(m);return;}
+      if(m.t==='reject'){
+        this.code=m.code;
+        if(!this.room)NET.onHostMsg({t:'reject',reason:this.why(m.code)});
+        else if(/^(none|moved|version)$/.test(m.code))this.giveUp();      // 部屋がもう無い。ほかはつなぎ直す
+        return;
+      }
+      if(m.t==='unlisted'){this.word=-1;this.said='';if(syncBoard)syncBoard('掲示板がいっぱいで載せられませんでした。少し待ってからもう一度選んでください');return;}
+      if(m.t==='hostgone'){this.giveUp(m.why==='old');return;}
+      if(m.t==='c2h'&&m.data&&m.data.t!=='bye')this.live.add(m.from);
+      NET.onHostMsg(m);
+    };
+    ws.onclose=()=>{if(NET.ws===ws)this.hostLost();};
+  },
+  hosted(m){
+    const back=!!m.back;
+    this.room=String(m.room);this.rid=String(m.rid);this.key=String(m.key);
+    this.ready=true;this.tries=0;this.said='';
+    if(!back){this.app(true);if(this.onReady)this.onReady();this.info();return;}
+    this.downAt=0;
+    this.live=new Set(m.here||[]);
+    // 貯めていた問いは捨てて、残っている問いを今の持ち時間で出し直す
+    this.q=this.q.filter(s=>!/^\{"t":"h2c","to":\d+,"data":\{"token":/.test(s));this.last.clear();
+    this.flush();
+    if(NET.started)NET.pushStates();else NET.pushLobby();
+    NET.reask();
+    this.info();
+    setMsgTemp('通信が戻りました',2000,true);
+    // 中継の立て直しでは全員が同時に切れる。少し待っても戻らない人だけ代打にする
+    const room=this.rid;
+    setTimeout(()=>{if(this.on&&this.ready&&this.rid===room)for(const id of [...NET.clients.keys()])if(!this.live.has(id))NET.dropClient(id);},20000);
+  },
+  hostLost(){
+    NET.ws=null;this.ready=false;
+    if(!this.room){NET.onHostMsg({t:'reject',reason:this.why('net')});return;}
+    if(!this.downAt){this.downAt=Date.now();NET.holdAsks();setMsgTemp('通信が切れました。つなぎ直しています…',60000,true);}
+    if(Date.now()-this.downAt>190000){this.giveUp();return;}
+    const room=this.rid,d=Math.min(15000,500*2**this.tries++)+Math.random()*1000;
+    setTimeout(()=>{if(this.on&&this.rid===room&&NET.mode==='host'&&!NET.ws)this.link();},d);
+  },
+  /* 部屋には戻れない。対局は消さず、CPUと続ける */
+  giveUp(old){
+    const lobby=!NET.started,ws=NET.ws;
+    NET.ws=null;if(ws){ws.onclose=null;try{ws.close();}catch(e){}}
+    const ids=[...NET.clients.keys()];
+    this.off();
+    if(lobby){NET.onHostMsg({t:'reject',reason:old?'しばらく始まらなかったため、部屋を閉じました':'部屋との通信が切れたため、部屋を閉じました'});return;}
+    for(const id of ids)NET.dropClient(id);
+    setMsg('');
+    showNotice('ほかの人との通信が戻りませんでした。このまま、CPUが代わって対局を続けられます。');
+  },
+  /* 生きているかを5秒ごとに見る。裏では間引かれるので、返事の無い確認が2回続いてから切れたとみなす */
+  tick(){
+    if(!this.on||!NET.ws)return;
+    const ws=NET.ws,now=Date.now();
+    const dead=()=>{ws.onclose=null;try{ws.close();}catch(e){}if(NET.ws!==ws)return;if(NET.mode==='host')this.hostLost();else CLIENT.lost();};
+    if(ws.readyState===0||NET.mode==='host'&&!this.ready){if(now-this.opened>12000)dead();return;}
+    if(this.pinged>this.seen&&now-this.pinged>=9000){if(++this.miss>=2){dead();return;}}
+    else{this.miss=0;if(now-this.pinged>=20000){this.pinged=now;this.raw({t:'ping'});}}
+    if(NET.mode==='client'&&CLIENT.key&&now-this.heard>60000&&now-this.peeked>30000){this.peeked=now;this.raw({t:'peek'});}   // ホストが黙って消えていないか
+    if(NET.mode==='host'&&!NET.started&&this.word>=0&&now-this.listedAt>580000){this.word=-1;this.info();if(typeof syncBoard==='function')syncBoard('掲示板に載せてから10分たったので、いったん下ろしました。続けるときは選び直してください');}
+  },
+};
+let syncBoard=null;
+if(typeof window!=='undefined'&&window.addEventListener){
+  window.addEventListener('pagehide',()=>WAN.flush());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)WAN.flush();});
+}
+
 const NET={
   mode:null, ws:null, tokenSeq:1, pend:new Map(),
   clients:new Map(), urls:[], far:[], hostName:'', started:false,
@@ -4736,18 +4950,21 @@ const NET={
     return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
   },
   available(){return typeof location!=='undefined'&&(location.protocol==='http:'||location.protocol==='https:');},
-  send(o){try{if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify(o));}catch(e){}},
+  send(o){if(WAN.on&&this.mode==='host'){WAN.push(o);return;}try{if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify(o));}catch(e){}},
   close(){
     if(UI.idleAuto&&setAutoPlay)setAutoPlay(false);   // 無操作で入ったCPU自動を、一人の対局へ持ち越さない
+    if(WAN.on&&this.mode==='host'){WAN.flush();WAN.raw({t:'end'});}   // 貯めた知らせを流してから、部屋を消してもらう
     try{this.ws&&this.ws.close();}catch(e){}
+    WAN.off();
     this.ws=null;this.mode=null;this.started=false;this.joinBase=null;
     this.clients.clear();this.pend.clear();this.keys.clear();
     SEATS=['local','cpu','cpu','cpu'];SEATNAMES=null;
   },
   /* ---- ホスト ---- */
   newPin(){return String(1000+Math.floor(Math.random()*9000));},
-  startHost(name,onReady){
+  startHost(name,onReady,wan){
     this.mode='host';this.hostName=name;this.started=false;this.clients.clear();this.keys.clear();
+    if(wan){this.urls=[];this.far=[];this.roomPin=null;WAN.host(onReady);return;}
     if(this.roomPin===undefined)this.roomPin=null;
     const ws=this.ws=new WebSocket(this.wsUrl());
     ws.onopen=()=>this.send({t:'host'});
@@ -4766,13 +4983,20 @@ const NET={
     if(m.t!=='c2h')return;
     const id=m.from, d=m.data||{};
     if(d.t==='join'){
+      const now=WAN.on&&this.clients.get(id);
+      if(now){this.toClient(id,{t:'joined',seat:now.seat,name:now.name,key:now.key,rid:WAN.rid});return;}   // 返事が届く前に通信が切れていた
       const old=typeof d.key==='string'?this.keys.get(d.key):null;
       if(old){                                // 切れた人が戻ってきた
-        for(const [oid,c] of [...this.clients])if(c.key===d.key){this.toClient(oid,{t:'moved'});this.dropClient(oid);}   // 前の接続がまだ残っている
+        for(const [oid,c] of [...this.clients])if(c.key===d.key){   // 前の接続がまだ残っている
+          this.toClient(oid,{t:'moved'});
+          if(!WAN.on){this.dropClient(oid);continue;}
+          this.clients.delete(oid);                // 中継の立て直しなど。問いを代打に渡さず、新しい接続へ出し直す
+          for(const e of this.pend.values())if(e.clientId===oid)e.clientId=id;
+        }
         if(![...this.clients.values()].some(c=>c.seat===old.seat)){
           this.clients.set(id,{name:old.name,seat:old.seat,key:d.key});
-          this.toClient(id,{t:'joined',seat:old.seat,name:old.name,key:d.key});
-          if(this.started){this.toClient(id,{t:'start'});this.comeBack(id);}
+          this.toClient(id,{t:'joined',seat:old.seat,name:old.name,key:d.key,rid:WAN.rid||undefined});
+          if(this.started){this.toClient(id,{t:'start'});this.comeBack(id);if(WAN.on)this.reask(id);}
           else this.pushLobby();
           return;
         }
@@ -4792,7 +5016,7 @@ const NET={
       for(const [k,v] of this.keys)if(v.seat===seat)this.keys.delete(k);   // 前にこの席にいた人の合言葉では、もう戻れない
       this.keys.set(key,{name,seat});
       this.clients.set(id,{name,seat,key});
-      this.toClient(id,{t:'joined',seat,name,key});
+      this.toClient(id,{t:'joined',seat,name,key,rid:WAN.rid||undefined});
       this.pushLobby();
       return;
     }
@@ -4843,11 +5067,13 @@ const NET={
     for(const c of [...this.clients.values()].sort((a,b)=>a.seat-b.seat))names.push(c.name);
     this.toAll({t:'lobby',players:names});
     if(this.mode==='host'&&typeof renderLobby==='function')renderLobby(names);
+    WAN.info();
   },
   beginGame(){
     this.started=true;G.lastVoice=null;   // 前の部屋の声を、次の参加者に聞かせない
     this.refreshSeats();
     this.toAll({t:'start'});
+    WAN.info();
   },
   /* 対局のはじめに、今つながっている人だけを席に着ける(抜けた人の名前をCPUに付けない・代打されていた人を戻す) */
   refreshSeats(){
@@ -4869,15 +5095,36 @@ const NET={
     const clientId=this.seatClientId(seat);
     this.toSeat(seat,Object.assign({token,sec:this.ACT_SEC},msg));
     return waitInput(res=>{
-      const entry={seat,clientId,resolve:res,timer:null};
-      entry.timer=setTimeout(()=>{
-        if(this.pend.get(token)!==entry)return;     // 既に解決済み
-        this.pend.delete(token);
-        this.onTimeout(seat);
-        res(null);                                   // CPUが代打
-      },this.ACT_TIMEOUT);
+      const entry={seat,clientId,resolve:res,timer:null,msg};
+      entry.arm=()=>{
+        clearTimeout(entry.timer);
+        entry.timer=setTimeout(()=>{
+          if(this.pend.get(token)!==entry)return;     // 既に解決済み
+          this.pend.delete(token);
+          this.onTimeout(seat);
+          res(null);                                   // CPUが代打
+        },this.ACT_TIMEOUT);
+      };
+      if(!WAN.downAt)entry.arm();                      // 切れている間の問いは、戻ってから数え始める
       this.pend.set(token,entry);
     });
+  },
+  /* WAN: 切れている間は持ち時間を止め、戻ったら同じ番号で問い直す(答え済みの人は、同じ答えを返してくる) */
+  holdAsks(){for(const e of this.pend.values())clearTimeout(e.timer);},
+  reask(only){
+    for(const [token,e] of this.pend){
+      if(only!==undefined&&e.clientId!==only)continue;
+      e.arm();
+      if(this.clients.has(e.clientId))this.toClient(e.clientId,Object.assign({token,sec:this.ACT_SEC},e.msg));
+    }
+  },
+  /* 参加者を外す。その部屋には戻れない */
+  kick(id){
+    const c=this.clients.get(id);
+    if(!c||!WAN.on)return;
+    this.keys.delete(c.key);
+    this.send({t:'kick',to:id});
+    this.dropClient(id);
   },
   askTurn(seat,opt){return this.ask(seat,{t:'ask',kind:'turn',opt});},
   askCall(seat,payload){return this.ask(seat,{t:'ask',kind:'call',payload});},
@@ -4961,23 +5208,29 @@ const SAFE={
 const CLIENT={
   active:false,mySeat:0,lastState:null,table:null,
   name:'',key:null,tries:0,seen:0,hb:false,     // key=同じ席へ戻るための合言葉 / seen=最後に何か届いた時刻 / hb=相手が生存の知らせを送ってくる版
-  start(name,base,pin,key){
+  start(name,base,pin,key,wan){         // wan={room,rid} なら、中継を通して部屋番号で入る
+    WAN.off();
     NET.mode='client';
     NET.joinBase=base||null;
+    this.ans=null;this.players=[];
+    if(wan)Object.assign(WAN,{on:true,room:wan.room,rid:wan.rid||''});
     this.name=name;this.key=key||null;this.tries=0;this.hb=false;
     showLobbyClient(key?'部屋に戻っています…':'接続中…',[]);
     this.connect(pin);
   },
   connect(pin){
     let ws;
-    try{ws=new WebSocket(NET.wsUrl());}catch(e){this.lost();return;}
+    try{ws=new WebSocket(WAN.on?WAN.base()+'/r/'+WAN.room+'?v=1':NET.wsUrl());}catch(e){this.lost();return;}
     NET.ws=ws;this.seen=Date.now();
-    ws.onopen=()=>NET.send({t:'join',name:this.name,pin:pin||'',key:this.key||undefined});
-    ws.onmessage=ev=>{if(NET.ws!==ws)return;this.seen=Date.now();let m;try{m=JSON.parse(ev.data);}catch(e){return;}this.onMsg(m);};
+    Object.assign(WAN,{opened:this.seen,seen:this.seen,heard:this.seen,pinged:0,miss:0});
+    ws.onopen=()=>NET.send({t:'join',name:this.name,pin:pin||'',key:this.key||undefined,rid:WAN.rid||undefined});
+    ws.onmessage=ev=>{if(NET.ws!==ws)return;this.seen=WAN.seen=Date.now();let m;try{m=JSON.parse(ev.data);}catch(e){return;}this.onMsg(m);};
     ws.onclose=()=>{if(NET.ws===ws&&NET.mode==='client')this.lost();};
   },
   /* 接続が切れた。対局中なら同じ席へつなぎ直す */
   lost(){
+    if(WAN.on&&this.key){this.lostWan();return;}
+    if(WAN.on&&!this.active){this.exit(WAN.why('net'));return;}
     if(!this.active){this.exit(this.key?'接続が切れました。もう一度入ってください':'つながりませんでした。アドレスと、同じWi-Fiにつながっているか(離れた人とは、全員のTailscaleがオンか)を確かめてください');return;}
     if(!this.key||++this.tries>6){this.exit('接続が切れました');return;}
     NET.ws=null;this.tidy();
@@ -4985,9 +5238,20 @@ const CLIENT={
     const k=this.key;
     setTimeout(()=>{if(NET.mode==='client'&&this.active&&this.key===k&&!NET.ws)this.connect();},Math.min(8000,500*2**(this.tries-1)));
   },
+  /* WAN: ホストが戻るのを待つのと同じ長さ(3分)まで、対局中もロビーでもつなぎ直す */
+  lostWan(){
+    const now=Date.now(),k=this.key;
+    NET.ws=null;
+    if(!WAN.downAt)WAN.downAt=now;
+    if(now-WAN.downAt>190000){this.exit('接続が切れました');return;}
+    if(this.active){this.tidy();setMsg('接続が切れました。つなぎ直しています…');this._msg=null;}
+    else showLobbyClient('つなぎ直しています…',this.players);
+    setTimeout(()=>{if(NET.mode==='client'&&this.key===k&&!NET.ws)this.connect();},Math.min(15000,500*2**WAN.tries++)+Math.random()*1000);
+  },
   /* 黙って切れたとき(Wi-Fiが切れたなど)は onclose が来ないので、届かない時間で見る */
   watch(){
     const ws=NET.ws;
+    if(WAN.on){WAN.tick();return;}
     if(NET.mode!=='client'||!ws)return;
     if(Date.now()-this.seen<(ws.readyState===0?10000:this.hb?35000:Infinity))return;
     ws.onclose=null;try{ws.close();}catch(e){}
@@ -5001,7 +5265,7 @@ const CLIENT={
   },
   remember(on){
     try{
-      if(on)sessionStorage.setItem('jongGuest',JSON.stringify({name:this.name,base:NET.joinBase,key:this.key}));
+      if(on)sessionStorage.setItem('jongGuest',JSON.stringify({name:this.name,base:NET.joinBase,key:this.key,wan:WAN.on?{room:WAN.room,rid:WAN.rid}:undefined}));
       else sessionStorage.removeItem('jongGuest');
     }catch(e){}
   },
@@ -5010,19 +5274,36 @@ const CLIENT={
     let s=null;
     try{s=JSON.parse(sessionStorage.getItem('jongGuest'));}catch(e){}
     if(!s||!s.key||!NET.available())return;
-    this.start(String(s.name||'ゲスト'),s.base||null,'',String(s.key));
+    const w=s.wan&&/^\d{6}$/.test(s.wan.room)?{room:s.wan.room,rid:String(s.wan.rid||'')}:null;
+    if(w&&!WAN.base())return;
+    this.start(String(s.name||'ゲスト'),s.base||null,'',String(s.key),w);
   },
   onMsg(m){
     if(m.t!=='overlay')m=JSON.parse(JSON.stringify(m).replace(/[<>]/g,''));   // 名前や履歴は後でHTMLに入る
+    if(m.t!=='hb')WAN.heard=Date.now();
     switch(m.t){
       case 'hb':this.hb=true;break;
-      case 'reject':this.exit(m.reason||'参加できません');break;
+      case 'reject':
+        if(WAN.on&&m.code){
+          if(this.key&&!/^(none|kicked|version|moved)$/.test(m.code))break;      // 混み合いなど。切れるのを待って、つなぎ直す
+          this.exit(this.key&&m.code==='none'?'部屋はもう閉じています':WAN.why(m.code));break;
+        }
+        this.exit(m.reason||'参加できません');break;
+      case 'hostaway':
+        if(this.active){this.tidy();setMsg('ホストの通信が切れました。戻るのを待っています…');this._msg=null;}
+        else showLobbyClient('ホストの通信が戻るのを待っています…',this.players);
+        break;
+      case 'hostback':
+        if(this.active){setMsg('');this._msg=null;}
+        else showLobbyClient('ホストの開始を待っています…',this.players);
+        break;
       case 'joined':
         this.mySeat=m.seat;this.key=typeof m.key==='string'?m.key:null;this.tries=0;
+        if(WAN.on){WAN.rid=typeof m.rid==='string'?m.rid:WAN.rid;WAN.tries=WAN.downAt=0;}
         if(this.key)this.remember(true);
         if(!this.active)showLobbyClient('ホストの開始を待っています…',[]);
         break;
-      case 'lobby':showLobbyClient('ホストの開始を待っています…',m.players||[]);break;
+      case 'lobby':this.players=Array.isArray(m.players)?m.players.slice(0,4).map(n=>String(n).slice(0,40)):[];if(!this.active)showLobbyClient('ホストの開始を待っています…',this.players);break;
       case 'moved':this.exit('別の画面でこの席に戻りました');break;
       case 'hostgone':this.exit('ホストが部屋を閉じました');break;
       case 'hist':{const e=SAFE.hist(m.e);if(e)HIST.add(e);break;}
@@ -5102,12 +5383,13 @@ const CLIENT={
   },
   async onAsk(m){
     if(NET.mode!=='client')return;
+    if(WAN.on&&this.ans&&this.ans.token===m.token){NET.send({t:'act',token:m.token,action:this.ans.action});return;}   // 答えた直後にホストが切れていた
     this.tidy();          // ホストが代わりに答えた古い問いを残さない
     IDLE.cap=m.sec>0?Date.now()+Math.min(m.sec,600)*1000:0;
     if(m.kind==='turn'){
       let a=null;
       try{a=await humanTurnUI(m.opt);}catch(e){if(e&&e.aborted)return;}   // 片付けられた古い問いには答えない
-      NET.send({t:'act',token:m.token,action:a});
+      this.answer(m.token,a);
       return;
     }
     const pl=m.payload||{};
@@ -5122,8 +5404,9 @@ const CLIENT={
       action=await humanCall(pl.opts,pl.kind,fromDisp,pl.chis,msg,true);
     }catch(e){if(e&&e.aborted)return;}   // 片付けられた古い問いには答えない
     callHilite=null;renderRivers();
-    NET.send({t:'act',token:m.token,action});
+    this.answer(m.token,action);
   },
+  answer(token,action){this.ans={token,action};NET.send({t:'act',token,action});},
   showOverlayHtml(html){
     if(guestPromoShow)guestPromoShow();   // 参加者に案内を出す(1回だけ)
     try{
@@ -5186,14 +5469,14 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       bt.classList.toggle('on',GAME_LENGTH===4);
       bh.classList.toggle('on',GAME_LENGTH===8);
     };
-    bt.onclick=()=>{GAME_LENGTH=PREFS.len=4;syncAllModes();};
+    bt.onclick=()=>{GAME_LENGTH=PREFS.len=4;syncAllModes();WAN.info();};
     bh.onclick=()=>{
       if(!PRO.has('hanchan')){          // 無料版では案内を出して東風戦に戻す
         GAME_LENGTH=PREFS.len=4;syncAllModes();
         if(proOpen)proOpen('半荘戦はPro版の特典です(あなたが立てた卓なら参加者も半荘戦を遊べます)');
         return;
       }
-      GAME_LENGTH=PREFS.len=8;syncAllModes();
+      GAME_LENGTH=PREFS.len=8;syncAllModes();WAN.info();
     };
     return sync;
   }
@@ -5946,6 +6229,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   renderLobby=function(names){
     document.getElementById('lobbyTitle').textContent='対局ロビー(ホスト)';
     const info=document.getElementById('lobbyInfo');
+    if(WAN.on){renderWanLobby(names,info);return;}
     const pinLine=NET.roomPin
       ? '<br>入室PIN: <b>'+NET.roomPin+'</b> <span class="dim">(参加者に伝えてください)</span>'
       : '<br><span class="dim">入室PINなし(同じWi-FiやTailscaleの人は誰でも入室できます)</span>';
@@ -5967,7 +6251,47 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       names.map((n,i)=>'<div class="lbRow">'+(i+1)+'. '+n+'</div>').join('')
       +(names.length<4?'<div class="lbRow dim">残りの席はCPUが入ります</div>':'');
   };
+  /* WANのロビー: 部屋番号・掲示板・外す */
+  function renderWanLobby(names,info){
+    document.getElementById('lobbyTitle').textContent='対局ロビー(ホスト)';
+    info.innerHTML=WAN.room?'部屋番号<b class="roomNo">'+WAN.show()+'</b>「部屋に参加」でこの番号を入れてもらいます<br><span class="dim">(タップで番号をコピー)</span>':'部屋を用意しています…';
+    info.style.cursor='pointer';
+    info.onclick=async()=>{
+      if(!WAN.room)return;
+      const ok=await copyText('雀縁で遊ぼう。部屋番号 '+WAN.room);
+      const d=info.querySelector('.dim');if(d)d.textContent=ok?'コピーしました':'コピーできませんでした';
+    };
+    const box=document.getElementById('lobbyPlayers'),row=(t,c)=>{const d=document.createElement('div');d.className='lbRow'+(c||'');d.textContent=t;box.appendChild(d);return d;};
+    box.innerHTML='';
+    row('1. '+names[0]);
+    [...NET.clients].sort((a,b)=>a[1].seat-b[1].seat).forEach(([id,c],i)=>outBtn(row((i+2)+'. '+c.name,' withOut'),id,c.name));
+    if(names.length<4)row('残りの席はCPUが入ります',' dim');
+    document.getElementById('lobbyStart').disabled=!WAN.room;
+  }
+  function outBtn(row,id,name){
+    const b=document.createElement('button');b.className='outBtn';b.textContent='外す';
+    b.onclick=async()=>{if(await askConfirm(name+' さんを部屋から外します。この部屋には戻れなくなります。','外す')){NET.kick(id);if(!document.getElementById('kickOverlay').classList.contains('hidden'))openKick();}};
+    row.appendChild(b);
+  }
+  const openKick=()=>{
+    const el=document.getElementById('kickScroll');el.innerHTML='';
+    for(const [id,c] of NET.clients){const d=document.createElement('div');d.className='lbRow withOut';d.textContent=c.name;outBtn(d,id,c.name);el.appendChild(d);}
+    if(!NET.clients.size)el.innerHTML='<div class="lbRow dim">いま参加している人はいません</div>';
+    else el.insertAdjacentHTML('beforeend','<div class="wanNote">外した席は、CPUが代わりに打ちます。</div>');
+    MENU.page('kickOverlay');
+  };
+  document.getElementById('menuKick').onclick=openKick;
+  {
+    const sel=document.getElementById('boardSel'),note=document.getElementById('boardNote');
+    sel.innerHTML='<option value="-1">載せない(番号を知っている人だけ)</option>'+WAN_WORDS.map((w,i)=>'<option value="'+i+'">載せる:「'+w+'」</option>').join('');
+    syncBoard=text=>{
+      sel.value=String(WAN.word);
+      note.textContent=text||(WAN.word>=0?'掲示板を見た人なら、だれでも入れます。困った人は「外す」で外せます。':'');
+    };
+    sel.onchange=()=>{WAN.word=Number(sel.value);WAN.info();syncBoard();};
+  }
   showLobbyClient=function(title,names){
+    document.getElementById('lobbyBoard').classList.remove('on');document.getElementById('lobbyFar').style.display=WAN.on?'none':'';
     title=title+'(ゲスト)';
     document.getElementById('lobbyOverlay').classList.remove('hidden');
     document.getElementById('lobbyStart').style.display='none';
@@ -5978,8 +6302,19 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     document.getElementById('lobbyPlayers').innerHTML=
       (names||[]).map((n,i)=>'<div class="lbRow">'+(i+1)+'. '+n+'</div>').join('');
   };
+  /* どこの人と遊ぶか。中継の住所を持たない版(ブラウザなど)では聞かない */
+  const askWhere=()=>new Promise(res=>{
+    const ov=document.getElementById('whereOverlay'),end=v=>{ov.classList.add('hidden');res(v);};
+    document.getElementById('whereWan').onclick=()=>end('wan');
+    document.getElementById('whereLan').onclick=()=>end('lan');
+    document.getElementById('whereCancel').onclick=()=>end(null);
+    ov.classList.remove('hidden');
+  });
+  if(WAN.base()){document.body.classList.add('wanOk');document.getElementById('lanSec').textContent='みんなで対戦';}
   document.getElementById('hostBtn').onclick=async()=>{
     if(!NET.available()){showNotice('LAN対戦は server.js 経由(http://〜)またはアプリで開いたときに使えます。');return;}
+    const where=WAN.base()?await askWhere():'lan';
+    if(!where)return;
     const nm=await askName(PREFS.name||'ホスト');
     if(nm===null)return;
     const name=escapeName(nm)||'ホスト';
@@ -5987,8 +6322,13 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     document.getElementById('lobbyOverlay').classList.remove('hidden');
     document.getElementById('lobbyStart').style.display='';
     document.getElementById('lobbyModeRow').style.display='';
+    const wan=where==='wan';
+    document.getElementById('lobbyBoard').classList.toggle('on',wan);
+    document.getElementById('lobbyFar').style.display=wan?'none':'';
+    document.getElementById('lobbyStart').disabled=false;
+    document.getElementById('lobbyPin').style.display=wan?'none':'';
+    if(wan){NET.startHost(name,()=>NET.pushLobby(),true);syncBoard();renderLobby([name+'(ホスト)']);return;}
     NET.roomPin=NET.newPin();                 // 既定はPINあり(公共Wi-Fi対策)
-    document.getElementById('lobbyPin').style.display='';
     document.getElementById('lobbyPin').textContent='入室PINを使わない';
     renderLobby([name+'(ホスト)']);
     // 部屋をLANに公開(同じアプリの「部屋に参加」一覧に載る)
@@ -6039,7 +6379,42 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     if(!NET.available()){showNotice('LAN対戦は server.js 経由(http://〜)またはアプリで開いたときに使えます。');return;}
     joinOv.classList.remove('hidden');
     scanRooms();
+    if(WAN.base())loadBoard();
   };
+  /* 部屋番号で入る・掲示板 */
+  const enterRoom=async no=>{
+    const nm=await askName(PREFS.name||'ゲスト');
+    if(nm===null)return;
+    PREFS.name=escapeName(nm);PREFS.save();
+    joinOv.classList.add('hidden');
+    CLIENT.start(escapeName(nm),null,'',null,{room:no});
+  };
+  document.getElementById('joinNoGo').onclick=()=>{
+    const no=document.getElementById('joinNo').value.normalize('NFKC').replace(/\D/g,'');
+    if(no.length!==6){showNotice('部屋番号は6桁の数字です。部屋を作った人の画面に出ています。');return;}
+    enterRoom(no);
+  };
+  document.getElementById('joinNo').onkeydown=e=>{if(e.key==='Enter')document.getElementById('joinNoGo').click();};
+  let boardSeq=0;
+  async function loadBoard(){
+    const el=document.getElementById('boardList'),my=++boardSeq;
+    const say=t=>{if(my===boardSeq){el.innerHTML='';const d=document.createElement('div');d.className='lbRow dim';d.textContent=t;el.appendChild(d);}};
+    say('読み込み中…');
+    let d=null,st=0;
+    try{const r=await fetch(WAN.base().replace(/^ws/,'http')+'/board',{signal:AbortSignal.timeout(10000)});st=r.status;d=await r.json();}catch(e){}
+    if(my!==boardSeq)return;
+    if(!d||!Array.isArray(d.rooms)){say(st===429?'続けて更新したため、少し待ってください':'掲示板を読み込めませんでした');return;}
+    if(d.off){say('掲示板はいまお休みしています');return;}
+    const rooms=d.rooms.filter(r=>r&&/^\d{6}$/.test(r.no)&&SAFE.int(r.free,1,3)&&WAN_WORDS[r.word]).slice(0,50);
+    if(!rooms.length){say('いま募集中の部屋はありません');return;}
+    el.innerHTML='';
+    for(const r of rooms){
+      const row=document.createElement('div');row.className='lbRow roomRow boardRow';
+      for(const t of [WAN_WORDS[r.word],(r.len===8?'半荘':'東風')+'・あと'+r.free+'人']){const s=document.createElement('span');s.textContent=t;row.appendChild(s);}
+      row.onclick=()=>enterRoom(r.no);el.appendChild(row);
+    }
+  }
+  document.getElementById('boardReload').onclick=loadBoard;
   document.getElementById('roomRescan').onclick=scanRooms;
   document.getElementById('joinCancel').onclick=()=>joinOv.classList.add('hidden');
   document.getElementById('joinGo').onclick=async()=>{

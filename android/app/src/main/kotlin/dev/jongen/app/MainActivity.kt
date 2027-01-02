@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 if (web === view) {
                     web = null
+                    app.onWan(false)
                     frame.removeView(view)
                     view.destroy()
                     // CPU 対局は「前回の続きから」で戻れる
@@ -149,7 +150,7 @@ class MainActivity : ComponentActivity() {
         main.removeCallbacks(letSleep)
         if (on) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            main.postDelayed(letSleep, if (app.room.open) ROOM_SLEEP_AFTER_MS else SLEEP_AFTER_MS)
+            main.postDelayed(letSleep, if (app.hosting) ROOM_SLEEP_AFTER_MS else SLEEP_AFTER_MS)
         } else letSleep.run()
     }
 

@@ -29,6 +29,11 @@ class App : Application() {
     var room = RoomState(open = false, listed = false)
         private set
 
+    /** WAN の部屋（ページが中継へ直接つなぐので、サーバーは知らない）。 */
+    private var wan = false
+    /** LAN か WAN の部屋を開いている。 */
+    val hosting get() = room.open || wan
+
     private lateinit var multicast: WifiManager.MulticastLock
     private lateinit var cpu: PowerManager.WakeLock
 
@@ -64,19 +69,35 @@ class App : Application() {
             main.post { awake = on; onAwake?.invoke(on) }
             ""
         }
+        "/app/wan" -> {
+            val on = q["on"] == "1"
+            main.post { onWan(on) }
+            ""
+        }
         else -> null
     }
 
+    /** ページが消えた・読み直したときは、ページ自身が知らせられないのでここで下ろす。main スレッドで呼ぶ。 */
+    fun onWan(on: Boolean) {
+        val was = hosting
+        wan = on
+        onHosting(was)
+    }
+
     private fun onRoom(s: RoomState) {
-        val wasOpen = room.open
+        val was = hosting
         room = s
         try {
             if (s.listed) multicast.acquire() else if (multicast.isHeld) multicast.release()
         } catch (e: RuntimeException) {
             Log.w("jongen", "multicast lock", e)
         }
-        if (s.open == wasOpen) return
-        if (s.open) {
+        onHosting(was)
+    }
+
+    private fun onHosting(was: Boolean) {
+        if (hosting == was) return
+        if (hosting) {
             cpu.acquire(ROOM_MAX_MS)
             RoomService.start(this)
             onRoomOpened?.invoke()
@@ -88,6 +109,6 @@ class App : Application() {
 
     private companion object {
         /** 閉じ忘れた部屋が一晩中スマホを起こし続けないための上限。 */
-        const val ROOM_MAX_MS = 4 * 60 * 60 * 1000L
+        const val ROOM_MAX_MS = 6 * 60 * 60 * 1000L
     }
 }

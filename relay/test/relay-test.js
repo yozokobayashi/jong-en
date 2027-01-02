@@ -5,8 +5,9 @@ const ORIGIN = 'http://127.0.0.1:18480';
 let ipN = 1;
 (async () => {
   const relay = await startRelay({ AWAY_MS: 4000, LOBBY_MS: 25000, STALE_MS: 60000, BOARD_MS: 5000 });
+  const back = (h, o) => open(`/r/${h.i.room}?host=${h.i.key}&rid=${h.i.rid}`, o);
   const open = (path, { ip = '10.0.0.' + ipN++, origin = ORIGIN, v = 1 } = {}) => new Promise((ok, no) => {
-    const w = new WebSocket(`ws://127.0.0.1:${relay.port}${path}?v=${v}`, { headers: { Origin: origin, 'CF-Connecting-IP': ip } });
+    const w = new WebSocket(`ws://127.0.0.1:${relay.port}${path}${path.includes('?') ? '&' : '?'}v=${v}`, { headers: { Origin: origin, 'CF-Connecting-IP': ip } });
     w.q = []; w.ip = ip; w.closed = new Promise(r => { w.onclose = r; });
     w.say = o => w.send(typeof o === 'string' ? o : JSON.stringify(o));
     w.m = (...l) => w.say({ t: 'm', l });
@@ -50,7 +51,7 @@ let ipN = 1;
       assert.deepEqual([got[0], got[6]], ['hosted', 'busy']);
       const h = await host(), x = await open('/r/' + h.i.room); x.say({ t: 'join', name: '丙', rid: 'ちがう部屋' });
       assert.equal((await x.get('reject')).code, 'none');
-      const y = await open('/r/' + h.i.room); y.say({ t: 'host', key: 'x', rid: h.i.rid }); assert.equal((await y.get('reject')).code, 'none');
+      assert.equal(await code(`/r/${h.i.room}?host=x&rid=${h.i.rid}`), 'none'); assert.equal(await code(`/r/${h.i.room}?host=${h.i.key}&rid=x`), 'none');
       const z = await open('/r/' + h.i.room); z.say('x'.repeat(5000)); assert.equal((await z.get('reject')).code, 'toomuch');
       h.say({ t: 'end' });
     },
@@ -59,19 +60,43 @@ let ipN = 1;
       h.say({ t: 'm', l: [{ t: 'kick', to: a.id }] });
       assert.equal((await a.get('reject')).code, 'kicked'); await a.closed; await sleep(100);
       assert.equal(await code('/r/' + h.i.room, { ip: a.ip }), 'kicked');
-      await enter(h, '乙'); h.say({ t: 'end' });
+      await enter(h, '乙');
+      const b1 = await enter(h, '丙'), b2 = await open('/r/' + h.i.room, { ip: b1.ip });          // もう 1 本つないでおいても、名乗れない
+      h.say({ t: 'm', l: [{ t: 'kick', to: b1.id }] }); await b1.get('reject'); b2.say({ t: 'join', name: '丙2' });
+      assert.equal((await b2.get('reject')).code, 'kicked');
+      h.close(); await sleep(100); const h2 = await back(h, { ip: a.ip }); await h2.get('hosted');   // ホストは、外した人と同じ回線からでも戻れる
+      h2.say({ t: 'end' });
+    },
+    async '席を塞がれてもホストは戻れる'() {
+      const h = await host(), a = await enter(h, '甲'), ip = '10.7.7.7', got = [];
+      h.close(); await a.get('hostaway');
+      for (let i = 0; i < 8; i++) { const w = await open('/r/' + h.i.room, { ip }); w.say({ t: 'join', name: 'x' + i }); while (!w.q.length) await sleep(10); got.push(w.q[0].code || w.q[0].t); }
+      assert.deepEqual([got[5], got[6]], ['hostaway', 'crowded']);
+      for (let i = 0; i < 4; i++) await open('/r/' + h.i.room).then(w => w.say({ t: 'join', name: 'y' + i }));
+      const h2 = await back(h); assert.deepEqual((await h2.get('hosted')).here, [a.id]);
+      // 席の数を超えて通したら、その人は断られ、ホストには抜けた知らせが来る
+      const ids = []; for (let i = 0; i < 4; i++) ids.push((await h2.get(m => m.data && m.data.t === 'join')).from);
+      h2.m(...ids.map(to => ({ t: 'h2c', to, data: { t: 'joined', seat: 1 } })));
+      assert.ok(ids.includes((await h2.get(m => m.data && m.data.t === 'bye')).from)); h2.say({ t: 'end' });
+    },
+    async '知らせの出しすぎは止める'() {
+      const h = await host(); let n = 0;
+      for (; n < 200 && h.readyState === 1; n++) { h.say({ t: 'info', started: false, len: 4, free: n % 2, word: -1 }); if (n % 40 === 39) await sleep(200); }
+      assert.equal((await h.get('reject')).code, 'toomuch'); assert.ok(n > 110 && n < 200, String(n));
+      const g = await host(), a = await enter(g, '甲'); for (let i = 0; i < 60; i++) a.say({ t: 'back' });
+      assert.equal((await a.get('reject')).code, 'toomuch'); g.say({ t: 'end' });
     },
     async 'ホストが切れて戻る'() {
       const h = await host(), a = await enter(h, '甲');
       h.close(); await a.get('hostaway');
       a.say({ t: 'act', token: 1 });
       const w = await open('/r/' + h.i.room); w.say({ t: 'join', name: '丁' }); await w.get('hostaway');   // 不在中に来た人は待たせる
-      const h2 = await open('/r/' + h.i.room); h2.say({ t: 'host', key: h.i.key, rid: h.i.rid });
+      const h2 = await back(h);
       const i = await h2.get('hosted'); assert.deepEqual([i.back, i.here], [true, [a.id]]);
       await a.get('hostback'); await w.get('hostback');
       assert.equal((await h2.get('c2h')).data.name, '丁'); assert.deepEqual(h2.q, []);
       // 古い接続が残ったまま入り直しても、進行役は 1 本
-      const h3 = await open('/r/' + h.i.room); h3.say({ t: 'host', key: h.i.key, rid: h.i.rid }); await h3.get('hosted');
+      const h3 = await back(h); await h3.get('hosted');
       assert.equal((await h2.get('reject')).code, 'moved'); await h2.closed; await sleep(200);
       h3.m({ t: 'h2all', data: { t: 'dice' } }); await a.get('dice'); assert.ok(!a.q.some(m => m.t === 'hostaway'));
       h3.close(); await a.get('hostaway'); assert.equal((await a.get('hostgone', 9000)).why, 'away');
@@ -90,7 +115,8 @@ let ipN = 1;
       g.say({ t: 'info', started: true, len: 4, free: 0, word: -1 });
       assert.equal((await h.get('hostgone', 29000)).why, 'old');
       await sleep(500); g.say({ t: 'ping' }); await g.get('hb'); assert.equal(g.readyState, 1);
-      g.say({ t: 'end' });
+      g.say({ t: 'info', started: false, len: 4, free: 3, word: -1 }); await sleep(200);        // 終えて募集に戻した部屋は、そこから数え直す
+      g.close(); await sleep(300); const g2 = await back(g); await g2.get('hosted'); g2.say({ t: 'end' });
     },
     async '掲示板に載り、消える'() {
       const h = await host(), no = h.i.room, mine = async () => (await board()).find(r => r.no === no);
@@ -102,10 +128,12 @@ let ipN = 1;
       info({ word: 99 }); await sleep(200); assert.equal(await mine(), undefined);
       info(); await sleep(200); assert.ok(await mine()); info({ started: true }); await sleep(200); assert.equal(await mine(), undefined);
       info(); await sleep(200); h.close(); await sleep(300); assert.equal(await mine(), undefined);
-      const k = await open('/r/' + no); k.say({ t: 'host', key: h.i.key, rid: h.i.rid }); await k.get('hosted'); await sleep(200); assert.ok(await mine());
+      const k = await back(h); await k.get('hosted'); await sleep(200); assert.ok(await mine());
       await sleep(5200); assert.equal(await mine(), undefined);                      // 載せっぱなしは期限で消える
       k.say({ t: 'info', started: false, len: 8, free: 3, word: 1, again: 1 }); await sleep(200); assert.ok(await mine());
       k.say({ t: 'end' }); await sleep(300); assert.equal(await mine(), undefined);
+      const hs = []; for (let i = 0; i < 4; i++) { const g = await host({ ip: `2001:db8:5:${i}::1` }); g.say({ t: 'info', started: false, len: 4, free: 3, word: 0 }); hs.push(g); await sleep(80); }
+      await hs[3].get('unlisted'); for (const g of hs) g.say({ t: 'end' });                     // 1 つの契約から載せられるのは 3 件
       const bad = await fetch(`http://127.0.0.1:${relay.port}/board`); assert.equal(bad.status, 403);
     },
   };
@@ -117,7 +145,7 @@ let ipN = 1;
     await relay.restart(); await Promise.all([h.closed, a.closed]);
     let h2, a2;
     const A = async () => { a2 = await open('/r/' + h.i.room); a2.say({ t: 'join', name: '甲', key: 'K甲', rid: h.i.rid }); await sleep(150); };
-    const H = async () => { h2 = await open('/r/' + h.i.room); h2.say({ t: 'host', key: h.i.key, rid: h.i.rid }); await h2.get('hosted'); };
+    const H = async () => { h2 = await back(h); await h2.get('hosted'); };
     if (first === '参加者') { await A(); await a2.get('hostaway'); await H(); } else { await H(); await A(); }
     const j = await h2.get('c2h'); assert.equal(j.data.key, 'K甲');
     h2.m({ t: 'h2c', to: j.from, data: { t: 'joined', seat: 1 } }); await a2.get('joined'); h2.say({ t: 'end' });

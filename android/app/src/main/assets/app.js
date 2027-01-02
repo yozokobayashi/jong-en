@@ -17,6 +17,10 @@
     });
   })(15);
 
+  /* WAN 対戦の中継の住所（relay/）。空なら WAN の画面を出さない。読み直しで部屋が消えたときのため、常駐の印は毎回下ろす */
+  if(typeof window.__relay!=='string')window.__relay='';
+  get('/app/wan?on=0');
+
   var el=function(id){return document.getElementById(id);};
   var shown=function(id){var e=el(id);return !!e&&!e.classList.contains('hidden');};
 
@@ -25,9 +29,9 @@
     ['noticeOverlay',function(){var c=el('noticeCancel');return c&&c.style.display!=='none'?'noticeCancel':'noticeOk';}],
     ['nameOverlay','nameCancel'],['personaOverlay','pClose'],
     ['yakuOverlay','menuBack'],['glossOverlay','menuBack'],['histOverlay','menuBack'],
-    ['ruleOverlay','menuBack'],['statOverlay','menuBack'],['proOverlay','menuBack'],['farOverlay','menuBack'],
+    ['ruleOverlay','menuBack'],['statOverlay','menuBack'],['proOverlay','menuBack'],['farOverlay','menuBack'],['kickOverlay','menuBack'],
     ['menuOverlay',function(){return el('menuOverlay').classList.contains('again')?'menuAgainBack':'menuResume';}],
-    ['joinOverlay','joinCancel'],['lobbyOverlay','lobbyCancel']   // メニューより下に出る
+    ['whereOverlay','whereCancel'],['joinOverlay','joinCancel'],['lobbyOverlay','lobbyCancel']   // メニューより下に出る
   ];
   window.__appBack=function(){
     for(var i=0;i<CLOSERS.length;i++){

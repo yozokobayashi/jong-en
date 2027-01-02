@@ -122,5 +122,20 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
  assert.ok(sf.n>1000&&sf.hist>1,JSON.stringify([sf.n,sf.hist]));assert.deepEqual(sf.bad,[]);assert.equal(sf.kept,true);
  assert.deepEqual([sf.ng,sf.len,sf.rows,sf.said],[[true,true,true,true,true,true,true],2,3,['ポン']]);
  ok('参加者に届く知らせの検査');
+ // WAN のまとめ送り: 宛先ごとに、問い・結果の並びと、その直前の卓の様子が、まとめない場合と同じ
+ p=await open();
+ const wq=await p.evaluate(()=>{let bad=0,sent=0,raw=0,max=0;NET.mode='host';
+  for(let t=0;t<200;t++){const out=[],all=[];WAN.on=true;WAN.ready=true;WAN.clear();NET.ws={readyState:1,close(){},send:s=>{sent++;max=Math.max(max,s.length);out.push(...JSON.parse(s).l);}};
+   for(let i=0;i<60;i++){const r=Math.random(),to=1+Math.floor(Math.random()*3),o=r<.7?{t:'h2c',to,data:{t:'state',n:i,pad:'x'.repeat(r<.1?12000:10)}}:r<.85?{t:'h2c',to,data:{token:i,t:'ask'}}:{t:'h2all',data:{t:'overlay',n:i}};all.push(o);raw++;NET.send(o);if(Math.random()<.05)WAN.flush();}
+   WAN.flush();const view=(l,to)=>{const r=[];let s=null;for(const o of l)if(o.t==='h2all'||o.to===to){if(o.data.t==='state')s=o.data.n;else r.push([s,o.data.token??o.data.n]);}r.push([s]);return JSON.stringify(r);};
+   for(const to of [1,2,3])if(view(out,to)!==view(all,to))bad++;}
+  return [bad,sent<raw/5,max<70000];});
+ assert.deepEqual(wq,[0,true,true]);
+ // 部屋に戻れなくなったら、対局は消さずにCPUと続ける。ロビーなら部屋を閉じる
+ assert.deepEqual(await p.evaluate(async()=>{const E=id=>document.getElementById(id),r=[];E('startScreen').classList.add('hidden');deal();const go=s=>{Object.assign(NET,{mode:'host',started:s,ws:null});NET.clients.clear();NET.clients.set(5,{name:'甲',seat:1,key:'k'});SEATS[1]='remote';Object.assign(WAN,{on:true,room:'123456',rid:'r',ready:false});};
+  go(true);let got='x';NET.ask(1,{t:'ask',kind:'turn',opt:{}}).then(v=>{got=v;});WAN.giveUp();await 0;await new Promise(f=>setTimeout(f,5));r.push(got,SEATS[1],WAN.on,NET.clients.size,/CPUが代わって/.test(E('noticeText').textContent));
+  go(false);E('lobbyOverlay').classList.remove('hidden');WAN.giveUp(true);r.push(E('lobbyOverlay').classList.contains('hidden'),NET.mode);
+  r.push(document.body.classList.contains('wanOk'),getComputedStyle(E('joinWan')).display);return r;}),[null,'cpu',false,0,true,true,null,false,'none']);
+ ok('WAN のまとめ送りとあきらめ');
  assert.deepEqual(errs,[]);await b.close();
 })().catch(e=>{console.error(e);process.exit(1);});

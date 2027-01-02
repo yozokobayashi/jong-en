@@ -21,7 +21,7 @@ class RoomService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         running = this
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "LAN対戦の部屋", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "対戦の部屋", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -45,13 +45,13 @@ class RoomService : Service() {
             stopSelf()
         }
         // 始まる前に部屋が閉じていたら、ここで終わる（startForeground より先に止めると落ちるため）
-        if (!(application as App).room.open) stopSelf()
+        if (!(application as App).hosting) stopSelf()
         return START_NOT_STICKY
     }
 
     /** アプリを履歴から払った。画面が無くなると進行できないので、部屋も閉じる。 */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        (application as App).server.closeRoom()
+        (application as App).run { server.closeRoom(); onWan(false) }
         stopSelf()
     }
 
