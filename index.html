@@ -568,6 +568,8 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
 .helpPage>div{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 14px 8px}
 .helpPage>.btn{flex:0 0 auto;margin:6px 18px}
 #menuBox .helpPage h2{font-size:19px;margin:0;padding:6px 0 8px}
+/* 部屋の画面から、離れた人と遊ぶ案内へ */
+.farLink{background:none;border:none;color:#c9b98f;font-family:var(--f-gothic);font-size:13px;text-decoration:underline;text-underline-offset:3px;padding:8px 12px;cursor:pointer;align-self:center}
 /* ページを開いている間: 一覧と入れ替え、下は「戻る」と「閉じる」だけにする。タブの位置は動かさない */
 #menuBack,#menuAgainBack,#againRow{display:none}
 #menuOverlay.again #menuBox:not(.inPage) #menuAgainBack{display:block}
@@ -1024,6 +1026,7 @@ details.scoreDetail sup{font-size:9px}
       <input id="joinUrl" placeholder="http://192.168.x.x:8080">
       <button class="btn" id="joinGo">参加</button>
     </div>
+    <button class="farLink" id="joinFar">離れた人と遊ぶには</button>
     <button class="btn ghost" id="joinCancel">やめる</button>
   </div></div>
 
@@ -1035,6 +1038,7 @@ details.scoreDetail sup{font-size:9px}
       <button class="modeBtn on" id="lobbyModeTonpuu">東風戦</button>
       <button class="modeBtn" id="lobbyModeHanchan">半荘戦</button>
     </div>
+    <button class="farLink" id="lobbyFar">離れた人と遊ぶには</button>
     <button class="btn ghost" id="lobbyPin">入室PINを使わない</button>
     <button class="btn" id="lobbyStart">対局開始(空席はCPU)</button>
     <button class="btn ghost" id="lobbyCancel">やめる</button>
@@ -1146,6 +1150,7 @@ details.scoreDetail sup{font-size:9px}
         <button class="btn ghost" id="menuRule">ルール説明</button>
         <button class="btn ghost" id="menuYaku">役一覧</button>
         <button class="btn ghost" id="menuGloss">用語解説</button>
+        <button class="btn ghost" id="menuFar">離れた人と遊ぶ</button>
         <button class="btn ghost" id="menuPro">Pro版について</button>
         <button class="btn ghost" id="menuStat">成績</button>
         <button class="btn ghost" id="menuHist">対局履歴</button>
@@ -1178,6 +1183,24 @@ details.scoreDetail sup{font-size:9px}
     <div id="glossOverlay" class="helpPage hidden">
       <h2>用語解説</h2>
       <div id="glossScroll"></div>
+    </div>
+    <div id="farOverlay" class="helpPage hidden">
+      <h2>離れた人と遊ぶ</h2>
+      <div id="farScroll">
+        <div class="ruleItem">同じWi-Fiにいない人とも、無料のアプリ <b>Tailscale</b>(テイルスケール)でスマホどうしをつなぐと「LAN対戦」で遊べます。Tailscale は別の会社のアプリで、遊ぶ人<b>全員</b>に必要です。</div>
+        <div class="ykSec">はじめの1回だけ</div>
+        <div class="ruleItem"><b>1.</b> 全員が Google Play で「Tailscale」を入れ、それぞれのアカウントでログインして、接続をオンにする。</div>
+        <div class="ruleItem"><b>2.</b> 部屋を作る人が、ブラウザで Tailscale の管理画面(login.tailscale.com)の「Machines」を開き、自分のスマホの「…」から「Share」を選ぶ。</div>
+        <div class="ruleItem"><b>3.</b> 招待のリンクを作って参加する人に送り、参加する人はそれを開いて承認する。</div>
+        <div class="ykSec">遊ぶとき</div>
+        <div class="ruleItem"><b>1.</b> 全員が Tailscale をオンにする。部屋を作る前にオンにしておく。</div>
+        <div class="ruleItem"><b>2.</b> 部屋を作る人は、雀縁のタイトルで「部屋を作る」を押し、「離れた人用」のアドレス(http://100. で始まる)と入室PINを伝える。</div>
+        <div class="ruleItem"><b>3.</b> 参加する人は「部屋に参加」を開き、そのアドレスを入れて「参加」を押す。一覧には出ません。</div>
+        <div class="ykSec">つながらないとき</div>
+        <div class="ruleItem">「離れた人用」が出ない: Tailscale をオンにしてから、部屋を作り直す。</div>
+        <div class="ruleItem">アドレスを入れても入れない: 参加する人の Tailscale の一覧に、相手のスマホが出ているか見る。一覧のアドレスが違うときは、そちらの番号に入れ替える(最後の「:8080」などはそのまま)。</div>
+        <div class="ruleItem">ほかのVPNアプリとは同時に使えません。</div>
+      </div>
     </div>
     <div id="yakuOverlay" class="helpPage hidden">
       <h2>役一覧</h2>
@@ -4698,7 +4721,7 @@ function escapeName(n){return String(n).replace(/[<>&"'`]/g,'').slice(0,12)||'�
 
 const NET={
   mode:null, ws:null, tokenSeq:1, pend:new Map(),
-  clients:new Map(), urls:[], hostName:'', started:false,
+  clients:new Map(), urls:[], far:[], hostName:'', started:false,
   roomPin:null,          // 入室PIN(nullならPINなし)
   keys:new Map(),        // 参加者に渡した合言葉 → {name,seat}。切れた人が同じ席へ戻るため
   joinBase:null, // 部屋一覧/URL指定で参加するときの接続先(nullなら自オリジン)
@@ -4730,7 +4753,7 @@ const NET={
     ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}this.onHostMsg(m,onReady);};
   },
   onHostMsg(m,onReady){
-    if(m.t==='hosted'){this.urls=m.urls||[];if(onReady)onReady();return;}
+    if(m.t==='hosted'){this.urls=m.urls||[];this.far=m.far||[];if(onReady)onReady();return;}
     if(m.t==='reject'){
       try{fetch('/announce/stop').catch(()=>{});}catch(e){}
       this.close();
@@ -4925,7 +4948,7 @@ const CLIENT={
   },
   /* 接続が切れた。対局中なら同じ席へつなぎ直す */
   lost(){
-    if(!this.active){this.exit(this.key?'接続が切れました。もう一度入ってください':'つながりませんでした。アドレスと、同じWi-Fiにつながっているかを確かめてください');return;}
+    if(!this.active){this.exit(this.key?'接続が切れました。もう一度入ってください':'つながりませんでした。アドレスと、同じWi-Fiにつながっているか(離れた人とは、全員のTailscaleがオンか)を確かめてください');return;}
     if(!this.key||++this.tries>6){this.exit('接続が切れました');return;}
     NET.ws=null;this.tidy();
     setMsg('接続が切れました。つなぎ直しています…');this._msg=null;
@@ -5881,6 +5904,11 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   // 設定 / ヘルプ のタブ。ページを開いていても効く(ヘルプは一覧へ戻る)
   document.getElementById('tabSet').onclick=()=>MENU.tab(false);
   document.getElementById('tabHelp').onclick=document.getElementById('menuBack').onclick=()=>MENU.tab(true);
+  {
+    const far=()=>{document.getElementById('farScroll').scrollTop=0;MENU.page('farOverlay');};
+    document.getElementById('menuFar').onclick=far;
+    for(const id of ['joinFar','lobbyFar'])document.getElementById(id).onclick=()=>{MENU.open(true);MENU.tab(true);far();};   // 閉じれば元の部屋の画面
+  }
   document.getElementById('menuLeave').onclick=()=>{MENU.close();CLIENT.exit();};
 
   // ---- LAN対戦 ----
@@ -5889,17 +5917,20 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     const info=document.getElementById('lobbyInfo');
     const pinLine=NET.roomPin
       ? '<br>入室PIN: <b>'+NET.roomPin+'</b> <span class="dim">(参加者に伝えてください)</span>'
-      : '<br><span class="dim">入室PINなし(同じWi-Fiの誰でも入室できます)</span>';
+      : '<br><span class="dim">入室PINなし(同じWi-FiやTailscaleの人は誰でも入室できます)</span>';
     info.innerHTML=
-      (NET.urls.length?('アプリの「部屋に参加」の一覧、またはブラウザでこのURLから参加できます:<br>'
-        +NET.urls.map(u=>'<b>'+u+'</b>').join('<br>')+'<br><span class="dim">(タップでURLをコピー)</span>')
+      (NET.urls.length||NET.far.length?
+        (NET.urls.length?'アプリの「部屋に参加」の一覧、またはブラウザでこのURLから参加できます:<br>'+NET.urls.map(u=>'<b>'+u+'</b>').join('<br>')+'<br>':'')
+        +(NET.far.length?'離れた人用(Tailscale):<br>'+NET.far.map(u=>'<b>'+u+'</b>').join('<br>')+'<br>':'')
+        +'<span class="dim">(タップでURLをコピー)</span>'
       :'アドレス取得中…')+pinLine;
     info.style.cursor='pointer';
-    info.onclick=async()=>{
-      if(!NET.urls.length)return;
-      const ok=await copyText(NET.urls[0]);
+    info.onclick=async e=>{
+      const all=[...NET.urls,...NET.far],hit=e.target.tagName==='B'?e.target.textContent:'',url=all.includes(hit)?hit:all[0];   // 押したアドレスを写す
+      if(!url)return;
+      const ok=await copyText(url);
       const keep=info.innerHTML;
-      info.innerHTML=ok?'コピーしました: <b>'+NET.urls[0]+'</b>':'コピーできませんでした';
+      info.innerHTML=ok?'コピーしました: <b>'+url+'</b>':'コピーできませんでした';
       setTimeout(()=>{info.innerHTML=keep;},1400);
     };
     document.getElementById('lobbyPlayers').innerHTML=

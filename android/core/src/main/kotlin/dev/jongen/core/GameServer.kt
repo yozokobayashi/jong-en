@@ -26,6 +26,7 @@ class GameServer(
     private val lanPorts: IntRange = 8080..8089,
     private val discoveryPort: Int = DISCOVERY_PORT,
     private val lan: () -> List<LanAddress> = Lan::addresses,
+    private val tailnet: () -> List<InetAddress> = Lan::tailnet,
     private val guestLimits: WsLimits =
         WsLimits(maxMessage = 8 * 1024, queue = 512, idleMs = 45_000, pingMs = 15_000, maxPerSecond = 40),
     private val beatMs: Long = 10_000,
@@ -136,9 +137,10 @@ class GameServer(
         if (room?.host === host) return@synchronized
         endRoom()                                  // 画面の読み直しなどで残った前の部屋
         val addresses = lan()
-        if (addresses.isEmpty()) {
+        val far = tailnet()
+        if (addresses.isEmpty() && far.isEmpty()) {
             listedName = null
-            reject(host, "Wi-Fiにつながっていないため、部屋を作れません")
+            reject(host, "Wi-Fi（またはTailscale）につながっていないため、部屋を作れません")
             notifyState()
             return@synchronized
         }
@@ -164,6 +166,7 @@ class GameServer(
         host.send(
             JSONObject().put("t", "hosted")
                 .put("urls", JSONArray(addresses.map { "http://${it.address.hostAddress}:${server.port}" }))
+                .put("far", JSONArray(far.map { "http://${it.hostAddress}:${server.port}" }))
                 .toString(),
         )
         notifyState()
@@ -227,7 +230,7 @@ class GameServer(
         port = port,
         maxConnections = 32,
         maxPerAddress = 8,
-        accepts = { s -> lan().any { it.address == s.localAddress } },
+        accepts = { s -> lan().any { it.address == s.localAddress } || s.localAddress in tailnet() },
         handle = ::handleLan,
         upgrade = { r -> if (r.path == "/ws") GuestHandler() else null },
         wsLimits = guestLimits,

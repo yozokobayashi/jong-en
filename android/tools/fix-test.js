@@ -92,5 +92,14 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   from(3,{t:'join',name:'A',key:ka});from(4,{t:'join',name:'B',key:kb});from(5,{t:'join',name:'B',key:kb});
   const r=[to(3).map(d=>d.t).join(),to(4)[0].t,G.players[1].name,to(4).pop().t,to(5)[0].t,NET.keys.size];NET.send=s;NET.close();return r;}),['reject','joined','B','moved','joined',1]);
  ok('LAN の問いと代打');
+ // 離れた人と遊ぶ案内: 参加・ロビーの画面から開き、閉じれば元の画面。ロビーには Tailscale のアドレスも出て、押したほうを写す
+ p=await open();
+ assert.deepEqual(await p.evaluate(async()=>{const E=id=>document.getElementById(id),vis=id=>!E(id).classList.contains('hidden'),r=[];E('startScreen').classList.remove('hidden');
+  for(const [ov,b] of [['joinOverlay','joinFar'],['lobbyOverlay','lobbyFar']]){E(ov).classList.remove('hidden');E(b).click();r.push(vis('farOverlay'),E('farScroll').getBoundingClientRect().height>100);E('menuBack').click();r.push(vis('farOverlay'));E('menuResume').click();r.push(vis('menuOverlay'),vis(ov));E(ov).classList.add('hidden');}
+  NET.mode='host';NET.hostName='親';NET.send=()=>{};NET.onHostMsg({t:'hosted',urls:['http://192.168.1.2:8080'],far:['http://100.80.1.2:8080']});NET.pushLobby();const i=E('lobbyInfo');r.push(/離れた人用/.test(i.textContent));
+  const got=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async u=>{got.push(u);}}});i.querySelectorAll('b')[1].click();await new Promise(f=>setTimeout(f,10));r.push(got[0]);
+  NET.onHostMsg({t:'hosted',urls:['http://192.168.1.2:8080']});NET.pushLobby();r.push(/離れた人用/.test(i.textContent));return r;}),
+  [true,true,false,false,true,true,true,false,false,true,true,'http://100.80.1.2:8080',false]);
+ ok('離れた人と遊ぶ案内');
  assert.deepEqual(errs,[]);await b.close();
 })().catch(e=>{console.error(e);process.exit(1);});

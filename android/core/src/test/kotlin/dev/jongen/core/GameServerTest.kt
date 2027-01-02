@@ -27,6 +27,7 @@ class GameServerTest {
     private val loop = InetAddress.getByName("127.0.0.1")
     private val states = CopyOnWriteArrayList<RoomState>()
     private var lan = listOf(LanAddress(loop, loop))
+    private var far = emptyList<InetAddress>()
     private val udp = java.net.DatagramSocket(0).use { it.localPort }
     private lateinit var server: GameServer
     private val http = HttpClient.newHttpClient()
@@ -38,7 +39,7 @@ class GameServerTest {
             guestLimits = limits, beatMs = beatMs,
             html = "<!DOCTYPE html><html><head><title>雀縁</title></head></html>".toByteArray(),
             appScript = "/*app*/", token = "tok", localPort = 0, lanPorts = 0..0, discoveryPort = udp,
-            lan = { lan }, appRoute = { p, q -> if (p == "/app/say") "said " + q["t"] else null },
+            lan = { lan }, tailnet = { far }, appRoute = { p, q -> if (p == "/app/say") "said " + q["t"] else null },
             onState = { states += it },
         )
         server.start()
@@ -207,6 +208,28 @@ class GameServerTest {
         h.send("""{"t":"host"}""")
         assertTrue(h.json().getString("reason").contains("Wi-Fi"))
         assertNull(server.lanPort)
+    }
+
+    @Test fun `Wi-Fiが無くてもTailscaleがあれば部屋を作れて入れる`() {
+        lan = emptyList()
+        far = listOf(loop)
+        val h = Ws(server.localUrl.replace("http", "ws") + "/ws", "tok")
+        h.send("""{"t":"host"}""")
+        val m = h.json()
+        assertEquals("hosted", m.getString("t"))
+        assertEquals(0, m.getJSONArray("urls").length())
+        val url = m.getJSONArray("far").getString(0)
+        assertEquals("http://127.0.0.1:${server.lanPort}", url)
+        assertEquals(200, get("$url/").first)
+        far = emptyList()
+        assertFailsWith<IOException> { get("$url/") }
+    }
+
+    @Test fun `Tailscaleのアドレスだけを見分ける`() {
+        fun t(n: String, a: String) = Lan.isTailnet(n, InetAddress.getByName(a))
+        assertTrue(t("tun0", "100.64.0.1") && t("tun1", "100.127.255.254"))
+        assertFalse(t("rmnet_data0", "100.70.1.2") || t("tun0", "10.8.0.2") || t("tun0", "100.128.0.1") || t("tun0", "100.63.0.1"))
+        assertFalse(t("tun0", "fd7a:115c:a1e0::1"))
     }
 
     @Test fun `LANでない側からの接続は切る`() {

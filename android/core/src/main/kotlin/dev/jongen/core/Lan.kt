@@ -41,4 +41,18 @@ object Lan {
     } catch (_: Exception) {
         emptyList()
     }
+
+    /** Tailscale のアドレスか。VPN の網で 100.64.0.0/10（携帯回線の内側も同じ範囲を使うので、網の名前も見る）。 */
+    fun isTailnet(name: String, a: InetAddress): Boolean {
+        val b = a.address
+        return name.startsWith("tun") && b.size == 4 && b[0].toInt() == 100 && (b[1].toInt() and 0xC0) == 0x40
+    }
+
+    /** Tailscale での自分のアドレス。離れた場所の人に伝えるためのもので、一覧（同報）には使わない。 */
+    fun tailnet(): List<InetAddress> = try {
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp }
+            .flatMap { nif -> nif.inetAddresses.toList().filter { isTailnet(nif.name, it) } }
+    } catch (_: Exception) {
+        emptyList()
+    }
 }

@@ -25,7 +25,7 @@
     ['noticeOverlay',function(){var c=el('noticeCancel');return c&&c.style.display!=='none'?'noticeCancel':'noticeOk';}],
     ['nameOverlay','nameCancel'],['personaOverlay','pClose'],
     ['yakuOverlay','menuBack'],['glossOverlay','menuBack'],['histOverlay','menuBack'],
-    ['ruleOverlay','menuBack'],['statOverlay','menuBack'],['proOverlay','menuBack'],
+    ['ruleOverlay','menuBack'],['statOverlay','menuBack'],['proOverlay','menuBack'],['farOverlay','menuBack'],
     ['menuOverlay',function(){return el('menuOverlay').classList.contains('again')?'menuAgainBack':'menuResume';}],
     ['joinOverlay','joinCancel'],['lobbyOverlay','lobbyCancel']   // メニューより下に出る
   ];
