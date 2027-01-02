@@ -324,6 +324,10 @@ body{
   color:#c9b98f;white-space:nowrap;
   text-shadow:0 1px 3px rgba(0,0,0,.9);
 }
+/* 対面: 名前が長いときは名前のほうを縮め、鳴いた牌を卓からはみ出させない。hidden にすると名前の押せる範囲も切れる */
+#oh2{width:max-content;max-width:calc(100% - 2px)}
+#oh2 .oppName{flex:0 1 auto;min-width:0;overflow-x:clip;text-overflow:ellipsis}
+#oh2 .oppMelds{flex:0 0 auto}
 .oppName.riichiOn{color:var(--aka)}
 .meldGroup{display:flex;gap:0}
 .tile.side{transform:translateY(calc(var(--tw)*.18)) rotate(90deg);margin:0 calc(var(--tw)*.18)}
@@ -725,7 +729,7 @@ body.clientMode #menuRestart,body.clientMode #menuTitle{display:none}
 }
 
 /* 縦長の画面: 卓を縦に伸ばし、中央の盤を細くして、河・副露・文字を大きくする */
-@media (max-aspect-ratio:10/19){
+@media (max-aspect-ratio:10/19) and (min-width:310px){
   :root{--ts:min(96vw,540px);--rtile-w:calc(var(--ts)*.049);--tile-w:min(calc((100dvw - 30px)/14),42px)}
   #table{aspect-ratio:1/1.12}
   #center{width:34%;aspect-ratio:34/41;padding:1%}
@@ -5082,7 +5086,8 @@ const CLIENT={
     fillResult(html);
     const foot=document.getElementById('resFoot');
     if(foot){ // ゲストは操作せず閉じるだけ(放置しても自動で閉じる)
-      foot.innerHTML='<button class="btn" id="ovBtn">閉じる</button>';
+      for(const e of [...foot.querySelectorAll('button')])e.remove();      // 順位の行は残す
+    foot.insertAdjacentHTML('beforeend','<button class="btn" id="ovBtn">閉じる</button>');
       const b=foot.querySelector('#ovBtn');
       let cd=null;
       const final=/rankTable/.test(html);

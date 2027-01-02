@@ -30,6 +30,10 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
  // 局の結果に4人の順位と持ち点。送った先でも自分の行が分かる
  assert.deepEqual(await p.evaluate(()=>{deal();G.players.forEach((q,s)=>q.score=[24000,31000,25000,20000][s]);const h=standingsHTML([{s:0,v:-1000},{s:1,v:6000}]),r=[h===cleanHtml(h)];for(const [m,s] of [['host',0],['client',2]]){NET.mode=m;CLIENT.mySeat=s;fillResult(h+'<button class="btn">次へ</button>');
   r.push([...document.querySelectorAll('#resFoot .row')].map(e=>e.textContent+(e.classList.contains('me')?'*':'')).join('/').replace(/CPU.·?[^+0-9]*/g,'C'));}NET.mode=null;CLIENT.mySeat=0;return r;}).then(a=>[a[0],a[1].split('/').map(x=>x.slice(0,2)+x.slice(-6)),a[2].split('/').findIndex(x=>x.endsWith('*'))]),[true,['1位031000','2位C25000','3位24000*','4位C20000'],1]);
+ // 参加者に届いた結果にも順位が出て、ボタンは「閉じる」だけ
+ assert.deepEqual(await p.evaluate(()=>{deal();NET.mode='client';CLIENT.mySeat=2;CLIENT.showOverlayHtml('<h2>流局</h2>'+standingsHTML([])+'<button class="btn" id="ovBtn">次へ</button>');const f=document.getElementById('resFoot'),r=[f.querySelectorAll('.standings .row').length,f.querySelectorAll('.me').length,f.querySelectorAll('button').length,/^閉じる/.test(f.querySelector('button').textContent)];f.querySelector('button').click();NET.mode=null;CLIENT.mySeat=0;return r;}),[4,1,1,true]);
+ // 対面の名前が長く、何度も鳴いても卓に収まる
+ for(const [width,height] of [[360,740],[393,852],[852,393]]){await p.setViewportSize({width,height});assert.equal(await p.evaluate(()=>{deal();const q=G.players[2];q.name='ながいなまえのひとです(CPU)';q.riichi=true;q.hand=[1];q.melds=[1,2,3,4].map(k=>({type:'minkan',tiles:[k,k,k,k],base:k,from:0}));render();const a=document.getElementById('oh2').getBoundingClientRect(),b=document.getElementById('table').getBoundingClientRect();return a.left>=b.left&&a.right<=b.right;}),true,width+'x'+height);}
  ok('鳴いた牌の向き・局の結果の順位');
  // 結果を見ている間に落ちても、和了は残り次の局から。画面の局は進めない
  assert.deepEqual(await p.evaluate(async()=>{const r=[],f=showWinOverlay;showWinOverlay=async()=>{const d=SAVE.read();r.push(d.turn.next,d.turn.over,d.kyoku,d.players.map(p=>p.score).join(),G.kyoku,G.dealer);};
