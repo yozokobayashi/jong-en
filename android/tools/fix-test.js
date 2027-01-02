@@ -61,6 +61,21 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   const c=cleanHtml('<h2 class="aka" onclick="x">流局</h2><meta http-equiv="refresh" content="0;url=http://x"><div class="tile" data-k="3" style="a">x</div><a href="//x">y</a>');r.push(c);
   CLIENT.exit();NET.send=s;showDiceRoll=roll;NET.mode='host';E('lobbyOverlay').classList.remove('hidden');NET.onHostMsg({t:'reject',reason:'だめ'});r.push(E('lobbyOverlay').classList.contains('hidden'),E('noticeText').textContent);return r;}),
   [2,0,2,true,false,true,'<h2 class="aka">流局</h2><div class="tile" data-k="3">x</div>',true,'だめ']);
+ // チーの組み合わせ選びで切れても1手だけ / 卓の決まりは部屋にいる間だけ / 途中で変えたルールは中断をまたぐ
+ p=await open();
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],w=ms=>new Promise(f=>setTimeout(f,ms)),sent=[],s=NET.send;NET.mode='client';NET.send=o=>sent.push(o);deal();G.players[1].disc=[{k:12}];UI.autoTimeout=0;
+  CLIENT.onMsg({t:'ask',kind:'call',token:8,sec:.6,payload:{opts:['チー'],kind:12,from:(CLIENT.mySeat+1)%4,chis:[[10,11],[13,14]],chankan:false}});IDLE.kick();await w(50);[...document.querySelectorAll('#actions button')].find(e=>e.textContent==='チー').click();await w(900);r.push(sent.length>0,UI.autoPlay);
+  PREFS.rules.kuitan=true;RULES.kuitan=false;CLIENT.exit();r.push(RULES.kuitan);NET.send=s;
+  deal();PREFS.setRule('kuitan',false,true);SAVE.write({cur:0,needDraw:true});PREFS.useRules();PREFS.rules.kuitan=true;const h=playHand;playHand=async()=>{r.push(RULES.kuitan);startHand();r.push(RULES.kuitan);G.over=true;};const g=showFinalOverlay;showFinalOverlay=async()=>{};await gameLoop(SAVE.read());playHand=h;showFinalOverlay=g;PREFS.rules.kuitan=true;PREFS.useRules();return r;}),[true,false,true,true,false]);
+ // 確認の窓を開いたまま次の手番になったら、前の牌を捨てない
+ assert.deepEqual(await p.evaluate(async()=>{const w=ms=>new Promise(f=>setTimeout(f,ms)),E=id=>document.getElementById(id),got=[];UI.tapDiscard=true;deal();draw(0);setHandClickable((k)=>got.push('前'+k));
+  const q=document.querySelector('#hand .tile').getBoundingClientRect(),ev=t=>E('hand').dispatchEvent(new PointerEvent(t,{pointerId:1,clientX:q.x+5,clientY:q.y+10,bubbles:true}));ev('pointerdown');ev('pointerup');await w(50);const open=!E('noticeOverlay').classList.contains('hidden');
+  setHandClickable((k)=>got.push('次'+k));E('noticeOk').click();await w(50);UI.tapDiscard=false;return [open,got.length];}),[true,0]);
+ // 同じ席に前にいた人の合言葉では、席も手牌も取れない。本人は戻れる
+ assert.deepEqual(await p.evaluate(()=>{const sent=[],s=NET.send,from=(id,data)=>NET.onHostMsg({t:'c2h',from:id,data}),to=id=>sent.filter(o=>o.t==='h2c'&&o.to===id).map(o=>o.data);NET.mode='host';NET.hostName='親';NET.started=false;NET.roomPin='';NET.keys.clear();NET.clients.clear();NET.send=o=>sent.push(o);
+  from(1,{t:'join',name:'A'});const ka=to(1)[0].key;from(1,{t:'bye'});from(2,{t:'join',name:'B'});const kb=to(2)[0].key;NET.started=true;NET.refreshSeats();deal();from(2,{t:'bye'});
+  from(3,{t:'join',name:'A',key:ka});from(4,{t:'join',name:'B',key:kb});from(5,{t:'join',name:'B',key:kb});
+  const r=[to(3).map(d=>d.t).join(),to(4)[0].t,G.players[1].name,to(4).pop().t,to(5)[0].t,NET.keys.size];NET.send=s;NET.close();return r;}),['reject','joined','B','moved','joined',1]);
  ok('LAN の問いと代打');
  assert.deepEqual(errs,[]);await b.close();
 })().catch(e=>{console.error(e);process.exit(1);});

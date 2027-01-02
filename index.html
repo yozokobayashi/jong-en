@@ -1756,6 +1756,7 @@ const SAVE={
     try{
       const d={
         v:1,ts:Date.now(),len:GAME_LENGTH,rules:Object.assign({},RULES,turn&&turn.next?PREFS.next:{}),
+        next:turn&&turn.next?{}:Object.assign({},PREFS.next),     // 次の局から効くルール
         voices:SEAT_VOICE.slice(),
         kyoku:G.kyoku,honba:G.honba,sticks:G.sticks,dealer:G.dealer,
         wall:G.wall.slice(),deadWall:G.deadWall.slice(),
@@ -2749,7 +2750,7 @@ async function gameLoop(resumeData){
   let resumeTurn=null;
   if(resumeData){
     resumeTurn=SAVE.restore(resumeData);   // 声は保存値を使う
-    PREFS.next={};
+    PREFS.next=Object.assign({},resumeData.next);
     if(syncRules)syncRules();
     if(resumeTurn.next){G.over=!!resumeTurn.over;resumeTurn=null;}   // 局の結果まで済んでいる
   }else{
@@ -3003,7 +3004,7 @@ async function humanChiSelect(chis,kind){
   return await waitInput(res=>{
     const done=v=>{askMsg=null;clearActions();setMsg('');AUTO.call=AUTO.pass=null;IDLE.end();res(v);};
     AUTO.call=()=>done(chis[0]);AUTO.pass=()=>done(null);
-    IDLE.begin();autoKick();
+    IDLE.begin(true);autoKick();
     for(const c of chis)addBtn(c.map(k=>redName(k,redsOf(G.players[0]).includes(k))).join('・'),'',()=>done(c));
     addBtn('やめる','gray',()=>done(null));
   });
@@ -3151,9 +3152,9 @@ const IDLE={
   sec(){return NET.mode==='client'||(NET.mode==='host'&&NET.started)?UI.autoTimeout||0:0;},
   cap:0,touched:false,     // 参加者の1手の持ち時間の終わり(ホストがCPUに替える少し前)。触っても延びない
   _at(){const s=this.sec();return Math.min(s?Date.now()+s*1000:Infinity,this.cap||Infinity);},
-  begin(){
+  begin(keep){             // keep=同じ1手の続き(チーの組み合わせ選び)
     if(!this.sec()&&!this.cap||UI.autoPlay)return;
-    this.watching=true;this.touched=false;
+    this.watching=true;if(!keep)this.touched=false;
     this.deadline=this._at();
     if(this.timer)return;
     this.timer=setInterval(()=>this._tick(),250);
@@ -4329,6 +4330,7 @@ function fillResult(html){
 }
 function showOverlay(html,opt){
   const ov=document.getElementById('overlay');
+  ov.onpointerdown=null;      // 途中でやめた前の結果画面のものを残さない
   SND.calm();
   fillResult(html);
   ov.classList.remove('hidden');
@@ -4668,7 +4670,7 @@ const NET={
     if(d.t==='join'){
       const old=typeof d.key==='string'?this.keys.get(d.key):null;
       if(old){                                // 切れた人が戻ってきた
-        for(const [oid,c] of [...this.clients])if(c.key===d.key)this.dropClient(oid);   // 前の接続がまだ残っている
+        for(const [oid,c] of [...this.clients])if(c.key===d.key){this.toClient(oid,{t:'moved'});this.dropClient(oid);}   // 前の接続がまだ残っている
         if(![...this.clients.values()].some(c=>c.seat===old.seat)){
           this.clients.set(id,{name:old.name,seat:old.seat,key:d.key});
           this.toClient(id,{t:'joined',seat:old.seat,name:old.name,key:d.key});
@@ -4689,6 +4691,7 @@ const NET={
       const used=new Set([...this.clients.values()].map(c=>c.seat));
       let seat=1;while(used.has(seat))seat++;
       const key=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+      for(const [k,v] of this.keys)if(v.seat===seat)this.keys.delete(k);   // 前にこの席にいた人の合言葉では、もう戻れない
       this.keys.set(key,{name,seat});
       this.clients.set(id,{name,seat,key});
       this.toClient(id,{t:'joined',seat,name,key});
@@ -4848,7 +4851,7 @@ const CLIENT={
   },
   /* 接続が切れた。対局中なら同じ席へつなぎ直す */
   lost(){
-    if(!this.active){this.exit(this.key?'部屋に戻れませんでした':'つながりませんでした。アドレスと、同じWi-Fiにつながっているかを確かめてください');return;}
+    if(!this.active){this.exit(this.key?'接続が切れました。もう一度入ってください':'つながりませんでした。アドレスと、同じWi-Fiにつながっているかを確かめてください');return;}
     if(!this.key||++this.tries>6){this.exit('接続が切れました');return;}
     NET.ws=null;this.tidy();
     setMsg('接続が切れました。つなぎ直しています…');this._msg=null;
@@ -4893,6 +4896,7 @@ const CLIENT={
         if(!this.active)showLobbyClient('ホストの開始を待っています…',[]);
         break;
       case 'lobby':showLobbyClient('ホストの開始を待っています…',m.players||[]);break;
+      case 'moved':this.exit('別の画面でこの席に戻りました');break;
       case 'hostgone':this.exit('ホストが部屋を閉じました');break;
       case 'hist':if(m.e)HIST.add(m.e);break;
       case 'notice':
@@ -4940,7 +4944,9 @@ const CLIENT={
         if(disp===0&&/^(ロン|ツモ)$/.test(st.voice.w))VIB.buzz('win');
       }
     }catch(e){}
-    this.table=st.rules&&typeof st.rules==='object'?{len:st.len,rules:st.rules}:null;   // ルール説明に出すだけ。古いホストは送ってこない
+    this.table=st.rules&&typeof st.rules==='object'?{len:st.len,rules:st.rules}:null;   // 古いホストは送ってこない
+    // 役の見込みや「役なし」の表示も卓の決まりで見る。自分の設定へは exit の useRules で戻す
+    if(this.table)for(const k of Object.keys(RULES))if(typeof st.rules[k]==='boolean')RULES[k]=st.rules[k];
     const my=st.seat;
     G.kyoku=st.kyoku;G.honba=st.honba;G.sticks=st.sticks;
     if(!this.lastState||st.wallN>this.lastState.wallN)resetNoCall();   // 山が増えたら次の局
@@ -5024,7 +5030,8 @@ const CLIENT={
     ov.classList.remove('hidden');
   },
   exit(reason){
-    this.active=false;this.key=null;this.remember(false);
+    this.active=false;this.key=null;this.table=null;this.remember(false);
+    PREFS.useRules();
     try{NET.send({t:'bye'});}catch(e){}
     NET.close();
     MENU.close();          // ヘルプを読んでいる間に部屋が閉じても、対局中のメニューをタイトルに残さない
@@ -5606,10 +5613,10 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
           const me=G.players[0],rest=me.hand.slice();removeOne(rest,k);
           text=redName(k,red)+' を捨ててリーチします。\n待ち: '+waitsOf(rest,me.melds).map(tileName).join('・');
         }
+        const f=handClickFn;
         const yes=await askConfirm(text,riichiAsk?'リーチ':'捨てる','確認');
         if(!yes)return;
-        if(!handClickFn)return;       // 待っている間に手番が変わっていたら何もしない
-        const f=handClickFn;
+        if(handClickFn!==f)return;    // 待っている間に手番が変わっていたら何もしない
         setHandClickable(null);
         f(k,red);
         return;
