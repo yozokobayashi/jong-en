@@ -138,7 +138,7 @@ body{
   /* 3x3の格子。点数は四方の枠に入るので中央の情報と重ならない */
   display:grid;
   grid-template-columns:1fr minmax(0,1.35fr) 1fr;
-  grid-template-rows:1fr minmax(0,1.35fr) 1fr;
+  grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);   /* 中は中身の高さ。リーチ棒が局の表示に重ならない */
   align-items:center;justify-items:center;
   padding:2%;gap:0;
   container-type:inline-size;
@@ -326,6 +326,12 @@ body{
 }
 .oppName.riichiOn{color:var(--aka)}
 .meldGroup{display:flex;gap:0}
+.tile.side{transform:translateY(calc(var(--tw)*.18)) rotate(90deg);margin:0 calc(var(--tw)*.18)}
+.tile.side.add{transform:translateY(calc(var(--tw)*-.62)) rotate(90deg);margin-left:calc(var(--tw)*-1.18)}
+/* 対面は向かい合わせなので、並びも重ねる向きも逆 */
+#oh2 .meldGroup{flex-direction:row-reverse}
+#oh2 .tile.side{transform:translateY(calc(var(--tw)*-.18)) rotate(90deg)}
+#oh2 .tile.side.add{transform:translateY(calc(var(--tw)*.62)) rotate(90deg);margin:0 calc(var(--tw)*-1.18) 0 calc(var(--tw)*.18)}
 
 /* ---------- 下部:メッセージ・アクション・手牌 ---------- */
 #msg{
@@ -352,7 +358,7 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
 .abtn.red{background:linear-gradient(180deg,#e26a55,#c23a2b);border-color:#7d2318;color:#fff;box-shadow:0 2px 0 #6d1d13,0 4px 10px rgba(0,0,0,.5)}
 .abtn.gray{background:linear-gradient(180deg,#4a544e,#333b36);border-color:#252b27;color:#d8dcd8;box-shadow:0 2px 0 #1b201d}
 .abtn:active{transform:translateY(2px);box-shadow:none}
-#myMelds{display:flex;gap:8px;justify-content:flex-end;width:100%;padding:0 8px;min-height:calc(var(--rtile-h) + 2px)}
+#myMelds{display:flex;gap:8px;justify-content:flex-end;width:100%;padding:calc(var(--rtile-w)*.5) 8px 0;min-height:calc(var(--rtile-h) + var(--rtile-w)*.5 + 2px)}   /* 上の余白は加槓で重ねた牌の分 */
 #myMelds .tile{--tw:calc(var(--rtile-w)*1.05)}
 #hand{
   display:flex;gap:2px;justify-content:center;align-items:flex-end;
@@ -718,6 +724,33 @@ body.clientMode #menuRestart,body.clientMode #menuTitle{display:none}
   :root{--ts:min(92vw,52dvh)}
 }
 
+/* 縦長の画面: 卓を縦に伸ばし、中央の盤を細くして、河・副露・文字を大きくする */
+@media (max-aspect-ratio:10/19){
+  :root{--ts:min(96vw,540px);--rtile-w:calc(var(--ts)*.049);--tile-w:min(calc((100dvw - 30px)/14),42px)}
+  #table{aspect-ratio:1/1.12}
+  #center{width:34%;aspect-ratio:34/41;padding:1%}
+  #rv0{top:calc(50% + (var(--ts) - 12px)*.225)}
+  #rv2{top:calc(50% - (var(--ts) - 12px)*.225)}
+  #rv1{left:69%}
+  #rv3{left:31%}
+  #oh1{left:calc(100% - var(--rtile-h)*.55)}
+  #oh3{left:calc(var(--rtile-h)*.55)}
+  #roundInfo{font-size:clamp(12px,15cqw,21px)}
+  #subInfo{font-size:clamp(8px,8.5cqw,12px)}
+  #wallInfo{font-size:clamp(9px,11cqw,15px)}
+  .scoreTag{font-size:clamp(8px,9.5cqw,13px)}
+  #doraRow .tile{--tw:12cqw}
+  #msg{font-size:clamp(12px,3.7vw,16px)}
+  .abtn{font-size:clamp(14px,4.2vw,18px);padding:10px 18px}
+  #autoBar .pill{font-size:clamp(10.5px,3vw,13px)}
+  #myMelds .tile{--tw:min(calc(var(--rtile-w)*1.05),calc((100vw - 40px)/19.5))}
+  #hand{gap:1px}
+  .hT .tinfo{height:14px;font-size:11px}
+  .hT .tinfo .wchip{font-size:9px}
+  #handNote .waitBar{font-size:12px}
+  #handNote .waitBar .tile{--tw:15px}
+}
+
 /* 縦画面: パネルは全画面シート(ヘッダー上端・フッター下端に固定) */
 @media (orientation:portrait){
   #menuOverlay,#overlay{padding:0;align-items:stretch}
@@ -763,6 +796,7 @@ body.clientMode #menuRestart,body.clientMode #menuTitle{display:none}
 #resultBox h2.aka{color:#e8846f}
 #resultBox .winnerName{font-size:13px;color:#c9b98f}
 #resultBox .handRow{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+#resultBox .handRow.kk{padding-top:10px}     /* 加槓で重ねた牌の分 */
 #resultBox .handRow .tile{--tw:clamp(18px,5vw,24px)}
 #resultBox .doraLine{display:flex;gap:3px;align-items:center;justify-content:center;flex-wrap:wrap}
 #resultBox .doraLine .tile{--tw:18px}
@@ -781,7 +815,16 @@ body.clientMode #menuRestart,body.clientMode #menuTitle{display:none}
 .ptLine{font-family:var(--f-mincho);font-weight:800;font-size:22px;color:var(--led);text-shadow:0 0 12px rgba(255,179,71,.4);letter-spacing:.08em}
 .transfers{width:100%;font-size:12.5px;color:#aab8ae;display:flex;flex-direction:column;gap:2px}
 .transfers .row{display:flex;justify-content:space-between;padding:1px 14px}
-.transfers .plus{color:#8fd6a0}.transfers .minus{color:#e8846f}
+/* 順位と持ち点 */
+.standings{width:100%;font-size:14px;color:#c9d2cb}
+.standings .row{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto 4.2em;gap:8px;align-items:baseline;padding:3px 10px;border-radius:6px}
+.standings .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.standings .rk{color:#c9b98f}
+.standings .df,.standings .pt{font-family:var(--f-mono);text-align:right}
+.standings .df{font-size:12.5px}
+.standings .pt{font-weight:700;color:var(--led)}
+.standings .plus{color:#8fd6a0}.standings .minus{color:#e8846f}
+.standings .me{background:rgba(255,179,71,.12)}
 /* 点数内訳アコーディオン */
 details.scoreDetail{width:100%;border:1px solid #2c352f;border-radius:8px;overflow:hidden}
 details.scoreDetail summary{
@@ -843,10 +886,19 @@ details.scoreDetail sup{font-size:9px}
     padding:6px 18px 10px;
   }
   #resBody>*{grid-column:1;min-width:0}
+  #resFoot .standings{display:grid;grid-template:auto auto/1fr 1fr;grid-auto-flow:column;column-gap:16px}
   #resBody>.transfers.hands{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
   #resBody details.scoreDetail{grid-column:2;grid-row:1 / span 9;align-self:start;width:100%}
   #resFoot{flex-direction:row;flex-wrap:wrap;padding:8px 18px 10px}
   #resFoot .btn{flex:1;min-width:130px}
+  #resFoot.withSt{flex-wrap:nowrap;align-items:center;gap:16px}     /* 低い画面なので、順位とボタンを横に並べる */
+  #resFoot.withSt .standings{flex:1 1 0;width:auto;min-width:0}
+  #resFoot.withSt .btn{flex:0 0 110px;min-width:0;padding:12px 4px}
+  #resFoot .standings{font-size:12.5px;column-gap:10px}
+  #resFoot .standings .row{padding:3px 5px;gap:5px;grid-template-columns:2.2em minmax(0,1fr) auto 3.2em}
+  #resFoot .standings .df{font-size:11.5px}
+  #myMelds{gap:5px}
+  #myMelds .tile{--tw:calc(var(--rtile-w)*.95)}     /* 横に倒した牌の分、待ちの帯の場所を空ける */
   #resultBox .handRow{flex-wrap:nowrap;max-width:100%}
   #resultBox .handRow .tile{--tw:clamp(14px,calc((92vw - 380px)/15),26px)}
 }
@@ -2354,7 +2406,7 @@ async function playHand(resume){
       notePassed(cur,k);
       const red=takeTile(p,k);
       const m=p.melds.find(x=>x.type==='pon'&&x.base===k);
-      m.type='kakan';m.tiles=[k,k,k,k];m.red=m.red||red;
+      m.type='kakan';m.tiles=[k,k,k,k];m.red=m.red||red;m.ar=!!red;
       clearIppatsu();
       const abort=kanEstablished(cur);
       SND.call();SND.voice('カン',cur);
@@ -2419,14 +2471,14 @@ async function playHand(resume){
     const q=G.players[call.seat];
     if(call.type==='pon'){
       const mine=takeFor(q,[k,k]);
-      q.melds.push({type:'pon',tiles:[k,k,k],base:k,from:cur,red:mine||red});
+      q.melds.push({type:'pon',tiles:[k,k,k],base:k,from:cur,red:mine||red,cr:!!red});
       q.kuikaeBan=kuikaeBanFor('pon',k);
       SND.call();SND.voice('ポン',call.seat);
       setMsgTemp(q.name+' ポン');
       cur=call.seat;needDraw=false;
     }else if(call.type==='minkan'){
       const mine=takeFor(q,[k,k,k]);
-      q.melds.push({type:'minkan',tiles:[k,k,k,k],base:k,from:cur,red:mine||red});
+      q.melds.push({type:'minkan',tiles:[k,k,k,k],base:k,from:cur,red:mine||red,cr:!!red});
       const abortKan=kanEstablished(call.seat);
       SND.call();SND.voice('カン',call.seat);
       setMsgTemp(q.name+' カン');
@@ -2437,7 +2489,7 @@ async function playHand(resume){
     }else if(call.type==='chi'){
       const mine=takeFor(q,call.tiles);
       const trio=[k,call.tiles[0],call.tiles[1]].sort((a,b)=>a-b);
-      q.melds.push({type:'chi',tiles:trio,base:trio[0],from:cur,red:mine||red});
+      q.melds.push({type:'chi',tiles:trio,base:trio[0],from:cur,red:mine||red,ck:k,cr:!!red});
       q.kuikaeBan=kuikaeBanFor('chi',k,trio);
       SND.call();SND.voice('チー',call.seat);
       setMsgTemp(q.name+' チー');
@@ -4104,19 +4156,33 @@ function renderHand(){
 
   const mm=document.getElementById('myMelds');
   mm.innerHTML='';
-  p.melds.forEach((m,i)=>MOTION.play(mm.appendChild(meldDiv(m)),'meld0',i,'translateY(-70%)',220));
+  p.melds.forEach((m,i)=>MOTION.play(mm.appendChild(meldDiv(m,0)),'meld0',i,'translateY(-70%)',220));
   HINT.mark();
 }
-function meldDiv(m){
+/* 鳴いた牌は横に倒し、相手の側に置く(左の人から=左端、対面から=中、右の人から=右端)。加槓の4枚目は倒した牌に重ねる */
+function meldDiv(m,seat){
   const g=document.createElement('div');
   g.className='meldGroup';
   if(m.type==='ankan'){
     g.appendChild(tileDiv(null));g.appendChild(tileDiv(m.base,'',m.red));
     g.appendChild(tileDiv(m.base));g.appendChild(tileDiv(null));
-  }else{
-    const at=m.red?m.tiles.findIndex(k=>RED_KINDS.includes(k)):-1;
-    m.tiles.forEach((k,i)=>g.appendChild(tileDiv(k,'',i===at)));
+    return g;
   }
+  const rel=(m.from-seat+4)%4,called=m.type==='chi'?m.ck:m.base;
+  const own=m.tiles.slice(),at=called==null?-1:own.indexOf(called);
+  const redAt=ks=>m.red?ks.findIndex(k=>RED_KINDS.includes(k)):-1;
+  if(at<0||![1,2,3].includes(rel)){     // どれを鳴いたか残っていない前の版の保存
+    const ra=redAt(own);
+    own.forEach((k,i)=>g.appendChild(tileDiv(k,'',i===ra)));
+    return g;
+  }
+  own.splice(at,1);
+  const added=m.type==='kakan'?own.pop():null;
+  const ra=m.cr||m.ar?-1:redAt(own),list=own.map((k,i)=>tileDiv(k,'',i===ra));
+  const side=[tileDiv(called,'side',!!(m.red&&m.cr))];
+  if(added!=null)side.push(tileDiv(added,'side add',!!(m.red&&m.ar)));
+  list.splice(rel===3?0:rel===2?1:list.length,0,...side);
+  for(const e of list)g.appendChild(e);
   return g;
 }
 /* 相手の性格を小窓で表示 */
@@ -4170,7 +4236,7 @@ function renderOpponents(){
     if(p.melds.length){
       const mw=document.createElement('div');
       mw.className='oppMelds';
-      p.melds.forEach((m,i)=>MOTION.play(mw.appendChild(meldDiv(m)),'meld'+s,i,s===2?'translateY(90%)':'translateY(-90%)',220));
+      p.melds.forEach((m,i)=>MOTION.play(mw.appendChild(meldDiv(m,s)),'meld'+s,i,s===2?'translateY(90%)':'translateY(-90%)',220));
       el.appendChild(mw);
     }
   }
@@ -4316,10 +4382,11 @@ function fillResult(html){
     const tag=(n.tagName||'').toLowerCase();
     const cls=(n.className||'')+'';
     if(tag==='h2'||cls.indexOf('winnerName')>=0)head.appendChild(n);
-    else if(tag==='button')foot.appendChild(n);
+    else if(tag==='button'||cls.indexOf('standings')>=0)foot.appendChild(n);   // 順位は下に固定(役が多くても隠れない)
     else body.appendChild(n);
   }
   addYakuNotes(body);
+  {foot.classList.toggle('withSt',!!foot.querySelector('.standings'));const e=foot.querySelector('.standings .p'+(NET.mode==='client'?CLIENT.mySeat:0));if(e)e.classList.add('me');}
   try{
     if(typeof matchMedia==='function'
        &&matchMedia('(orientation:landscape) and (max-height:640px)').matches){
@@ -4373,13 +4440,23 @@ function handHTML(p,winKind,winRed){
   if(winKind!=null)removeOne(disp,winKind);
   if(winRed)removeOne(reds,winKind);
   disp.sort((a,b)=>a-b);
-  let h='<div class="handRow">';
+  let h='<div class="handRow'+(p.melds.some(m=>m.type==='kakan')?' kk':'')+'">';
   const tmp=document.createElement('div');
   for(const [k,red] of withRed(disp,reds)){tmp.innerHTML='';tmp.appendChild(tileDiv(k,'',red));h+=tmp.innerHTML;}
   if(winKind!=null){tmp.innerHTML='';tmp.appendChild(tileDiv(winKind,'winT',winRed));h+=tmp.innerHTML;}
-  for(const m of p.melds){tmp.innerHTML='';tmp.appendChild(meldDiv(m));h+=tmp.innerHTML;}
+  for(const m of p.melds){tmp.innerHTML='';tmp.appendChild(meldDiv(m,p.seat));h+=tmp.innerHTML;}
   h+='</div>';
   return h;
+}
+/* 精算した後の順位と持ち点。pN は席(自分の行を目立たせる目印) */
+function standingsHTML(transfers){
+  let h='<div class="standings">';
+  ranking().forEach((p,i)=>{
+    const v=(transfers||[]).filter(t=>t.s===p.seat).reduce((a,t)=>a+t.v,0);
+    h+='<div class="row p'+p.seat+'"><span class="rk">'+(i+1)+'位</span><span class="nm">'+p.name+'</span>'
+      +'<span class="df '+(v>0?'plus':v<0?'minus':'')+'">'+(v?(v>0?'+':'')+v:'')+'</span><span class="pt">'+p.score+'</span></div>';
+  });
+  return h+'</div>';
 }
 /* 和了・流局の画面に出すドラ表示牌(裏ドラはリーチの和了だけ) */
 function doraHTML(ura){
@@ -4401,12 +4478,7 @@ async function showWinOverlay(p,fromSeat,winKind,tsumo,res,total,transfers,detai
   h+='<div class="ptLine">'+(res.yakuman?'':res.fu+'符'+res.han+'翻 ')+(lim?lim+' ':'')+(total-300*detail.honba-1000*detail.sticks)+'点</div>';
   if(detail.honba||detail.sticks)h+='<div class="ptPlus">'+(detail.honba?'本場 +'+300*detail.honba+' ':'')+(detail.sticks?'供託 +'+1000*detail.sticks+' ':'')+'→ 合計 '+total+'点</div>';
   h+=scoreDetailHTML(res,tsumo,detail,lim);
-  h+='<div class="transfers">';
-  for(const t of transfers){
-    h+='<div class="row"><span>'+G.players[t.s].name+'</span><span class="'+(t.v>0?'plus':'minus')+'">'
-      +(t.v>0?'+':'')+t.v+'</span></div>';
-  }
-  h+='</div><button class="btn" id="ovBtn">次へ</button>';
+  h+=standingsHTML(transfers)+'<button class="btn" id="ovBtn">次へ</button>';
   NET.sendOverlay(h);
   await showOverlay(h,{auto:true});
 }
@@ -4453,7 +4525,7 @@ function scoreDetailHTML(res,tsumo,detail,lim){
 }
 async function showAbortiveOverlay(reason){
   let h='<h2 class="aka">途中流局</h2><div class="winnerName">'+reason+'</div>';
-  h+='<button class="btn" id="ovBtn">次へ</button>';
+  h+=standingsHTML()+'<button class="btn" id="ovBtn">次へ</button>';
   NET.sendOverlay(h);
   await showOverlay(h,{auto:true});
 }
@@ -4462,13 +4534,11 @@ async function showRyuukyokuOverlay(tenpai,transfers,nagashi){
   if(nagashi&&nagashi.length)h+='<div class="winnerName">流し満貫 '+nagashi.map(s=>G.players[s].name).join('・')+'</div>';
   h+='<div class="transfers hands">';
   G.players.forEach((p,s)=>{
-    h+='<div class="tp"><div class="row"><span>'+p.name+'('+(tenpai[s]?'聴牌':'不聴')+')</span>';
-    const t=transfers.find(x=>x.s===s);
-    h+='<span class="'+(t&&t.v>0?'plus':'minus')+'">'+(t?(t.v>0?'+':'')+t.v:'±0')+'</span></div>';
+    h+='<div class="tp"><div class="row"><span>'+p.name+'('+(tenpai[s]?'聴牌':'不聴')+')</span></div>';
     if(tenpai[s])h+=handHTML(p,null)+'<div class="waitLine">待ち '+waitsOf(p.hand,p.melds).map(tileName).join('・')+'</div>';
     h+='</div>';
   });
-  h+='</div><button class="btn" id="ovBtn">次へ</button>';
+  h+='</div>'+standingsHTML(transfers)+'<button class="btn" id="ovBtn">次へ</button>';
   NET.sendOverlay(h);
   await showOverlay(h,{auto:true});
 }
@@ -4957,7 +5027,7 @@ const CLIENT={
       const s=(my+d)%4, p=st.players[s];
       return {seat:d,name:p.name,score:p.score,riichi:p.riichi,ippatsu:false,
         ai:p.ai||null,
-        disc:p.disc,cut:p.cut||null,melds:p.melds,
+        disc:p.disc,cut:p.cut||null,melds:p.melds.map(m=>Object.assign({},m,{from:(m.from-my+4)%4})),
         hand:d===0?st.myHand.slice():new Array(p.handN).fill(0),
         drawn:d===0?st.myDrawn:null,
         red:d===0?(st.myRed||[]).slice():[],drawnRed:d===0&&!!st.myDrawnRed,
@@ -5362,6 +5432,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     ['鳴き(副露)',[
       '<b>ポン・チー・カン</b>(暗槓・明槓・加槓)が可能。チーは上家の捨て牌のみ。',
       'カンは1局に<b>合計4回</b>まで。2人以上で4回目のカンが<b>成立した時点で即座に</b>四開槓の途中流局とする(嶺上牌は引かず、4回目の新ドラもめくらない)。1人で4回カンした場合は流局せず続行する(5回目のカンはできない)。',
+      '鳴いた牌は<b>横に倒して</b>、誰の捨て牌かを示す(左の人から=左端、対面から=中、右の人から=右端)。加槓の4枚目は倒した牌に重ねる。',
       '優先順位は<b>ロン > ポン・カン > チー</b>。同じ種類なら捨てた人から近い席が優先。',
       'ロンが重なった場合は<b>頭ハネ</b>(捨てた人から近い1人だけが和了)。ダブロンは採用しない。',
       '鳴いた直後は<b>喰い替え禁止</b>。鳴いた牌と同じ牌、チーで端の牌を使った場合はその筋の牌も捨てられない。',

@@ -14,12 +14,23 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
  // ---- 0.6.3 で直したもの ----
  // 左右の河が、枚数が増えても中央の点数板にかからない
  p=await open();
- for(const [width,height] of [[393,852],[320,568],[360,740],[852,393],[720,780]]){await p.setViewportSize({width,height});
-  assert.deepEqual(await p.evaluate(()=>{deal();UI.motion=false;G.players.forEach((q,s)=>{q.disc=Array.from({length:22},(_,i)=>({k:i,riichiDecl:i===14}));if(s){q.hand=q.hand.slice(0,4);q.melds=[1,4,7].map(k=>({type:'pon',tiles:[k,k,k],base:k,from:0}));}});render();
+ for(const [width,height] of [[393,852],[320,568],[320,640],[360,740],[412,915],[852,393],[720,780]]){await p.setViewportSize({width,height});
+  assert.deepEqual(await p.evaluate(()=>{deal();UI.motion=false;G.players.forEach((q,s)=>{q.disc=Array.from({length:22},(_,i)=>({k:i,riichiDecl:i===14}));if(s){q.hand=q.hand.slice(0,4);q.melds=[1,4,7].map(k=>({type:'kakan',tiles:[k,k,k,k],base:k,from:0}));}});render();
    const c=document.getElementById('center').getBoundingClientRect(),bad=[];for(const s of [0,1,2,3])for(const t of document.querySelectorAll('#rv'+s+' .tile')){const r=t.getBoundingClientRect();if(Math.min(r.right,c.right)-Math.max(r.left,c.left)>1&&Math.min(r.bottom,c.bottom)-Math.max(r.top,c.top)>1)bad.push(s);
      for(const m of document.querySelectorAll('.oppMelds .tile')){const q=m.getBoundingClientRect();if(Math.min(r.right,q.right)-Math.max(r.left,q.left)>2&&Math.min(r.bottom,q.bottom)-Math.max(r.top,q.top)>2)bad.push('副露'+s);}}
    return bad;}),[],width+'x'+height);}
  ok('河が中央に隠れない');
+ // 鳴いた牌は相手の側に横向き。赤は鳴いた牌か手の牌か、もとの所に付く。古い保存(ck なし)は横にしない
+ assert.deepEqual(await p.evaluate(()=>{const f=(m,s)=>[...meldDiv(m,s).children].map(e=>(e.dataset.k||'裏')+(e.classList.contains('side')?'横':'')+(e.classList.contains('add')?'重':'')+(e.classList.contains('red5')?'赤':'')).join(' ');
+  return [f({type:'chi',tiles:[3,4,5],ck:5,from:3,red:true,cr:false},0),f({type:'pon',tiles:[4,4,4],base:4,from:3,red:true,cr:true},1),f({type:'pon',tiles:[4,4,4],base:4,from:3,red:true,cr:false},2),
+   f({type:'minkan',tiles:[9,9,9,9],base:9,from:0},2),f({type:'kakan',tiles:[4,4,4,4],base:4,from:1,red:true,cr:false,ar:true},0),f({type:'chi',tiles:[3,4,5],from:3,red:true},0),f({type:'ankan',tiles:[4,4,4,4],base:4,from:0,red:true},0)];}),
+  ['5横 3 4赤','4 4横赤 4','4赤 4 4横','9 9横 9 9','4 4 4横 4横重赤','3 4赤 5','裏 4赤 4 裏']);
+ // 参加者の画面でも、回した席から見た向きになる
+ assert.equal(await p.evaluate(()=>{deal();G.players[2].melds=[{type:'pon',tiles:[9,9,9],base:9,from:1}];NET.mode='client';const st=JSON.parse(JSON.stringify(buildStateFor(2)));CLIENT.applyState(st);const r=[...document.querySelectorAll('#myMelds .tile')].map(e=>e.classList.contains('side')).join();CLIENT.exit();NET.mode=null;document.getElementById('startScreen').classList.add('hidden');return r;}),'true,false,false');
+ // 局の結果に4人の順位と持ち点。送った先でも自分の行が分かる
+ assert.deepEqual(await p.evaluate(()=>{deal();G.players.forEach((q,s)=>q.score=[24000,31000,25000,20000][s]);const h=standingsHTML([{s:0,v:-1000},{s:1,v:6000}]),r=[h===cleanHtml(h)];for(const [m,s] of [['host',0],['client',2]]){NET.mode=m;CLIENT.mySeat=s;fillResult(h+'<button class="btn">次へ</button>');
+  r.push([...document.querySelectorAll('#resFoot .row')].map(e=>e.textContent+(e.classList.contains('me')?'*':'')).join('/').replace(/CPU.·?[^+0-9]*/g,'C'));}NET.mode=null;CLIENT.mySeat=0;return r;}).then(a=>[a[0],a[1].split('/').map(x=>x.slice(0,2)+x.slice(-6)),a[2].split('/').findIndex(x=>x.endsWith('*'))]),[true,['1位031000','2位C25000','3位24000*','4位C20000'],1]);
+ ok('鳴いた牌の向き・局の結果の順位');
  // 結果を見ている間に落ちても、和了は残り次の局から。画面の局は進めない
  assert.deepEqual(await p.evaluate(async()=>{const r=[],f=showWinOverlay;showWinOverlay=async()=>{const d=SAVE.read();r.push(d.turn.next,d.turn.over,d.kyoku,d.players.map(p=>p.score).join(),G.kyoku,G.dealer);};
   const win=async(len,ky)=>{deal();GAME_LENGTH=len;G.kyoku=ky;G.dealer=0;G.sticks=3;G.honba=1;const w=G.players[1];w.hand=[1,2,3,10,11,12,19,20,21,31,31,31,5];w.red=[];await handleWin(1,0,5,false,false,false,false,false,false);};
