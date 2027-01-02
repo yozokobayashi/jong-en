@@ -4873,7 +4873,7 @@ const WAN={
         else if(/^(none|moved|version)$/.test(m.code))this.giveUp();      // 部屋がもう無い。ほかはつなぎ直す
         return;
       }
-      if(m.t==='unlisted'){this.word=-1;this.said='';if(syncBoard)syncBoard('掲示板がいっぱいで載せられませんでした。少し待ってからもう一度選んでください');return;}
+      if(m.t==='unlisted'){this.word=-1;this.said='';if(syncBoard)syncBoard(m.why==='worn'?'人の出入りが多かったため、この部屋はもう掲示板に載せられません。部屋番号では今も入れます':'掲示板がいっぱいで載せられませんでした。少し待ってからもう一度選んでください');return;}
       if(m.t==='hostgone'){this.giveUp(m.why==='old');return;}
       if(m.t==='c2h'&&m.data&&m.data.t!=='bye')this.live.add(m.from);
       NET.onHostMsg(m);
@@ -4986,7 +4986,7 @@ const NET={
     const id=m.from, d=m.data||{};
     if(d.t==='join'){
       const now=WAN.on&&this.clients.get(id);
-      if(now){this.toClient(id,{t:'joined',seat:now.seat,name:now.name,key:now.key,rid:WAN.rid});if(this.started){this.toClient(id,{t:'start'});this.pushStates();}return;}   // 返事が届く前に通信が切れていた
+      if(now){this.toClient(id,{t:'joined',seat:now.seat,name:now.name,key:now.key,rid:WAN.rid});if(this.started){this.toClient(id,{t:'start'});this.pushStates();this.reask(id);}return;}   // 返事が届く前に通信が切れていた
       const old=typeof d.key==='string'?this.keys.get(d.key):null;
       if(old){                                // 切れた人が戻ってきた
         for(const [oid,c] of [...this.clients])if(c.key===d.key){   // 前の接続がまだ残っている

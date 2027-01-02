@@ -187,9 +187,12 @@ class MainActivity : ComponentActivity() {
         main.removeCallbacks(letSleep)
         app.onAwake = null
         app.onRoomOpened = null
-        web?.let { frame.removeView(it); it.destroy() }
+        web?.let {
+            frame.removeView(it)
+            it.destroy()
+            app.onWan(false)       // WAN の部屋はページが持つので、画面と一緒に終わる
+        }
         web = null
-        app.onWan(false)           // WAN の部屋はページが持つので、画面と一緒に終わる
         super.onDestroy()
     }
 

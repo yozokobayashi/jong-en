@@ -82,7 +82,7 @@ let ipN = 1;
     async '知らせの出しすぎは止める'() {
       const h = await host(); let n = 0;
       for (; n < 130; n++) { h.say({ t: 'info', started: false, len: 4, free: 1 + n % 2, word: 0 }); if (n % 40 === 39) await sleep(200); }
-      await h.get('unlisted');                                                                 // 切らずに、掲示板から下ろすだけ
+      assert.equal((await h.get('unlisted')).why, 'worn');                                                                 // 切らずに、掲示板から下ろすだけ
       assert.ok(!(await board()).some(x => x.no === h.i.room)); assert.equal(h.readyState, 1);
       h.say({ t: 'info', started: true, len: 4, free: 0, word: -1 }); const late = await enter(h, '甲'); late.close(); h.say({ t: 'end' });
       const g = await host(), a = await enter(g, '甲'); for (let i = 0; i < 60; i++) a.say({ t: 'back' });

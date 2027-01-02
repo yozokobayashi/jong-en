@@ -253,8 +253,8 @@ export class Room extends DurableObject {
       if (JSON.stringify([i, !!m.started]) === JSON.stringify([r.info, r.started]) && !m.again) return;
       if (++r.infos > MAX_INFO) {                            // 書き込みの枠（全体で 1 日 10 万行）を 1 部屋で使わせない。切らずに、掲示板から下ろして「始まった」だけを受ける
         i.word = -1;
-        if (r.listed) this.send(w, { t: 'unlisted' });
-        else if (r.started || !m.started) return;
+        if (r.listed || m.word >= 0) this.send(w, { t: 'unlisted', why: 'worn' });
+        if (r.listed) { /* 下ろす */ } else if (r.started || !m.started) return;
       }
       if (r.started && !m.started) r.idle = Date.now();
       r.info = i; r.started = !!m.started;
