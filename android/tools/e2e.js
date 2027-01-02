@@ -53,7 +53,12 @@ const until = async (what, f) => {
   await host.click('#menuYaku');
   assert(await vis(host, 'yakuOverlay'));
   assert.equal(await back(host), 'closed');
-  assert(!await vis(host, 'yakuOverlay'));
+  assert(!await vis(host, 'yakuOverlay') && await vis(host, 'menuOverlay') && await vis(host, 'paneHelp'));   // 一覧へ戻る
+  await host.click('#menuRule');
+  await host.click('#menuResume');
+  assert(!await vis(host, 'menuOverlay'));
+  assert.equal(await back(host), 'exit');   // 見えないページを閉じて空振りしない
+  await host.click('#titleMenuBtn');
   while (await vis(host, 'menuOverlay')) assert.equal(await back(host), 'closed');
   assert.deepEqual(await host.evaluate(() => [PRO.has('hanchan'), HIST.max, document.title, document.getElementById('modeHanchan').textContent,
     document.getElementById('selVoice').textContent.includes('★'), document.getElementById('proTag').classList.contains('hidden'),

@@ -201,10 +201,21 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
  assert.deepEqual(await p.evaluate(()=>{deal();GAME_LENGTH=4;G.kyoku=4;G.dealer=3;G.honba=2;G.lastWasDraw=false;advanceRound(false);render();
   return [G.over,roundLabel(),G.dealer,document.getElementById('subInfo').textContent,document.getElementById('sc3').innerText[0],buildStateFor(1).kyoku,buildStateFor(1).honba];}),[true,'東4局',3,'2本場 / 供託0','東',4,2]);
  ok('終局後の親と本場');
+ // メニュー: どのページでもタブが見え、「戻る」は一覧へ、閉じても続きから壊れない。縦・横・正方形に近い画面
+ for(const [width,height] of [[393,852],[320,568],[852,393],[568,320],[720,780]]){
+  await p.setViewportSize({width,height});
+  const bad=await p.evaluate(()=>{const bad=[],E=id=>document.getElementById(id),inside=id=>{const r=E(id).getBoundingClientRect(),x=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>30&&r.height>20&&r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth&&x===E(id);};
+   const see=(n,...ids)=>{for(const i of ids)if(!inside(i))bad.push(n+':'+i);};E('titleMenuBtn').onclick();E('tabHelp').click();see('一覧','tabSet','tabHelp','menuResume');const top=E('tabSet').getBoundingClientRect().top;
+   for(const n of ['Rule','Yaku','Gloss','Stat','Hist']){E('menu'+n).click();see(n,'tabSet','tabHelp','menuBack','menuResume');const s=E(n.toLowerCase()+'Scroll');if(s.clientHeight<90)bad.push(n+' 本文 '+s.clientHeight);s.scrollTop=99999;see(n+'下','tabSet','menuBack');if(Math.abs(E('tabSet').getBoundingClientRect().top-top)>1)bad.push(n+' タブが動く');
+    E('menuBack').click();if(E('paneHelp').classList.contains('hidden')||document.querySelector('.helpPage:not(.hidden)')||inside('menuBack'))bad.push(n+' 戻る');}
+   E('menuYaku').click();E('tabSet').click();if(E('paneSet').classList.contains('hidden')||document.querySelector('.helpPage:not(.hidden)'))bad.push('設定へ');
+   E('tabHelp').click();E('menuRule').click();E('menuResume').click();if(!E('menuOverlay').classList.contains('hidden')||document.querySelector('.helpPage:not(.hidden)'))bad.push('閉じる');E('tabSet').click();return bad;});
+  assert(!bad.length,width+'x'+height+' '+bad.join(' / '));}
+ ok('メニューとヘルプのページ');
  // 参加者
  p=await open();
  assert.deepEqual(await p.evaluate(async()=>{const r=[],sent=[];NET.mode='client';NET.send=o=>sent.push(o);CLIENT.mySeat=1;
-  const rule=()=>{document.getElementById('menuRule').click();const s=document.getElementById('ruleScroll').innerText;document.getElementById('ruleClose').click();return /古い/.test(s)?'古い':/配牌が終わると/.test(s)?'待ち':/赤ドラ: あり/.test(s)?'卓':'?';};
+  const rule=()=>{document.getElementById('menuRule').click();const s=document.getElementById('ruleScroll').innerText;document.getElementById('menuBack').click();return /古い/.test(s)?'古い':/配牌が終わると/.test(s)?'待ち':/赤ドラ: あり/.test(s)?'卓':'?';};
   CLIENT.onMsg({t:'start'});r.push(rule());
   const mk=(wallN,hand,drawn,disc,o)=>Object.assign({t:'state',seat:1,len:4,rules:RULES,kyoku:1,honba:0,sticks:0,wallN,doraInds:[3],doraRed:[false],dealer:0,turn:1,msg:'',
    players:[0,1,2,3].map(i=>({name:'n'+i,score:25000,riichi:false,disc:disc[i]||[],cut:(disc[i]||[]).map(d=>d.k),melds:[],handN:i===1?hand.length:13,ai:null})),myHand:hand,myDrawn:drawn,myRed:[],myDrawnRed:false,myFuriten:[false,false]},o);

@@ -25,8 +25,8 @@
     ['noticeOverlay',function(){var c=el('noticeCancel');return c&&c.style.display!=='none'?'noticeCancel':'noticeOk';}],
     ['nameOverlay','nameCancel'],['personaOverlay','pClose'],
     ['joinOverlay','joinCancel'],['lobbyOverlay','lobbyCancel'],
-    ['yakuOverlay','yakuClose'],['glossOverlay','glossClose'],['histOverlay','histClose'],
-    ['ruleOverlay','ruleClose'],['statOverlay','statClose'],['proOverlay','proClose'],
+    ['yakuOverlay','menuBack'],['glossOverlay','menuBack'],['histOverlay','menuBack'],
+    ['ruleOverlay','menuBack'],['statOverlay','menuBack'],['proOverlay','menuBack'],
     ['menuOverlay','menuResume']
   ];
   window.__appBack=function(){
