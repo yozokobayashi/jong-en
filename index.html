@@ -696,6 +696,7 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
 #lobbyInfo{font-size:12px;color:#aab8ae;line-height:1.8;text-align:center;word-break:break-all}
 #lobbyInfo b{color:var(--led);font-family:var(--f-mono);font-size:13px}
 #lobbyPlayers{display:flex;flex-direction:column;gap:2px}
+@media (max-height:600px){#lobbyBox{gap:6px;padding:12px 16px}#lobbyInfo{line-height:1.5}#lobbyBox .farLink{padding:5px 12px}#lobbyBox .btn{padding-top:9px;padding-bottom:9px}#lobbyPlayers .lbRow{padding:3px 10px}}
 .lbRow{font-size:13.5px;color:var(--ivory);padding:5px 10px;border-bottom:1px dashed #26302a}
 .lbRow.dim{color:#6a7a70;font-size:12px}
 .lanSec{font-size:10.5px;color:#8a9a90;letter-spacing:.3em;margin-top:10px}
@@ -1189,9 +1190,9 @@ details.scoreDetail sup{font-size:9px}
       <div id="farScroll">
         <div class="ruleItem">同じWi-Fiにいない人とも、無料のアプリ <b>Tailscale</b>(テイルスケール)でスマホどうしをつなぐと「LAN対戦」で遊べます。Tailscale は別の会社のアプリで、遊ぶ人<b>全員</b>に必要です。</div>
         <div class="ykSec">はじめの1回だけ</div>
-        <div class="ruleItem"><b>1.</b> 全員が Google Play で「Tailscale」を入れ、それぞれのアカウントでログインして、接続をオンにする。</div>
+        <div class="ruleItem"><b>1.</b> 全員が Google Play(iPhone は App Store)で「Tailscale」を入れ、それぞれのアカウントでログインして、接続をオンにする。</div>
         <div class="ruleItem"><b>2.</b> 部屋を作る人が、ブラウザで Tailscale の管理画面(login.tailscale.com)の「Machines」を開き、自分のスマホの「…」から「Share」を選ぶ。</div>
-        <div class="ruleItem"><b>3.</b> 招待のリンクを作って参加する人に送り、参加する人はそれを開いて承認する。</div>
+        <div class="ruleItem"><b>3.</b> 招待のリンクを作って参加する人に送り、参加する人はそれを開いて承認する。リンクはふつう1人用なので、参加する人が2人以上なら1人に1本ずつ作るか、「Reusable link」(使い回し)をオンにする。リンクは遊ぶ人だけに送る。</div>
         <div class="ykSec">遊ぶとき</div>
         <div class="ruleItem"><b>1.</b> 全員が Tailscale をオンにする。部屋を作る前にオンにしておく。</div>
         <div class="ruleItem"><b>2.</b> 部屋を作る人は、雀縁のタイトルで「部屋を作る」を押し、「離れた人用」のアドレス(http://100. で始まる)と入室PINを伝える。</div>
@@ -5001,7 +5002,7 @@ const CLIENT={
         if(askMsg)setMsgTemp(m.text||'',4000,true);   // 選んでいる間なら、少し見せてから問いへ戻す
         else document.getElementById('msg').textContent=m.text||'';
         break;
-      case 'start':
+      case 'start':MENU.close();
         this.active=true;this.tidy();this._msg=null;
         this.table=this.lastState=null;
         MOTION.reset();
@@ -5929,9 +5930,8 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
       const all=[...NET.urls,...NET.far],hit=e.target.tagName==='B'?e.target.textContent:'',url=all.includes(hit)?hit:all[0];   // 押したアドレスを写す
       if(!url)return;
       const ok=await copyText(url);
-      const keep=info.innerHTML;
       info.innerHTML=ok?'コピーしました: <b>'+url+'</b>':'コピーできませんでした';
-      setTimeout(()=>{info.innerHTML=keep;},1400);
+      setTimeout(()=>{if(NET.mode==='host'&&!NET.started)NET.pushLobby();},1400);   // 続けて押しても、アドレスとPINへ戻る
     };
     document.getElementById('lobbyPlayers').innerHTML=
       names.map((n,i)=>'<div class="lbRow">'+(i+1)+'. '+n+'</div>').join('')
@@ -6019,7 +6019,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     try{
       const u=new URL(url);
       if(!u.port&&u.protocol==='http:')url='http://'+u.hostname+':8080';   // 番号を省いたら、部屋がふつう使う番号
-    }catch(e){showNotice('アドレスの形が違います。ホストの画面に出ている「http://192.168.〜」をそのまま入れてください');return;}
+    }catch(e){showNotice('アドレスの形が違います。ホストの画面に出ている「http://192.168.〜」か「http://100.〜」をそのまま入れてください');return;}
     const nm=await askName(PREFS.name||'ゲスト');
     if(nm===null)return;
     PREFS.name=escapeName(nm);PREFS.save();

@@ -97,9 +97,11 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
  assert.deepEqual(await p.evaluate(async()=>{const E=id=>document.getElementById(id),vis=id=>!E(id).classList.contains('hidden'),r=[];E('startScreen').classList.remove('hidden');
   for(const [ov,b] of [['joinOverlay','joinFar'],['lobbyOverlay','lobbyFar']]){E(ov).classList.remove('hidden');E(b).click();r.push(vis('farOverlay'),E('farScroll').getBoundingClientRect().height>100);E('menuBack').click();r.push(vis('farOverlay'));E('menuResume').click();r.push(vis('menuOverlay'),vis(ov));E(ov).classList.add('hidden');}
   NET.mode='host';NET.hostName='親';NET.send=()=>{};NET.onHostMsg({t:'hosted',urls:['http://192.168.1.2:8080'],far:['http://100.80.1.2:8080']});NET.pushLobby();const i=E('lobbyInfo');r.push(/離れた人用/.test(i.textContent));
-  const got=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async u=>{got.push(u);}}});i.querySelectorAll('b')[1].click();await new Promise(f=>setTimeout(f,10));r.push(got[0]);
+  const got=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async u=>{got.push(u);}}});i.querySelectorAll('b')[1].click();await new Promise(f=>setTimeout(f,10));r.push(got[0]);i.click();await new Promise(f=>setTimeout(f,1600));r.push(/入室PIN/.test(i.textContent),i.querySelectorAll('b').length);
   NET.onHostMsg({t:'hosted',urls:['http://192.168.1.2:8080']});NET.pushLobby();r.push(/離れた人用/.test(i.textContent));return r;}),
-  [true,true,false,false,true,true,true,false,false,true,true,'http://100.80.1.2:8080',false]);
+  [true,true,false,false,true,true,true,false,false,true,true,'http://100.80.1.2:8080',true,2,false]);
+ // 参加者が案内を読んでいる間に始まったら、案内は閉じる
+ assert.equal(await p.evaluate(()=>{document.getElementById('lobbyFar').click();const a=document.getElementById('menuOverlay').classList.contains('hidden');NET.mode='client';CLIENT.onMsg({t:'start',len:4});return !a&&document.getElementById('menuOverlay').classList.contains('hidden');}),true);
  ok('離れた人と遊ぶ案内');
  assert.deepEqual(errs,[]);await b.close();
 })().catch(e=>{console.error(e);process.exit(1);});
