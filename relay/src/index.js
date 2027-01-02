@@ -316,15 +316,16 @@ export class Room extends DurableObject {
     return this.posting ||= (async () => {
       let ok = true;
       while (this.want) {
-        const x = this.want, b = this.env.BOARD.getByName('board');
+        const x = this.want;
         this.want = null;
-        try { ok = x.e ? await b.put(x.e, x.ip) : (await b.del(x.no), true); } catch (e) { ok = true; }   // 掲示板が止まっていても、対局は続ける
+        try { const b = this.env.BOARD.getByName('board'); ok = x.e ? await b.put(x.e, x.ip) : (await b.del(x.no), true); } catch (e) { ok = true; }   // 掲示板が止まっていても、対局は続ける
       }
       this.posting = null;
       return ok;
     })();
   }
   async list(fresh) {
+    if (!this.room) return;
     const r = this.room, i = r.info, h = this.host();
     const on = !!(i && i.word >= 0 && i.free > 0 && !r.started && !r.away && h && this.env.BOARD_OFF !== '1');
     if (!on && !r.listed) return;
