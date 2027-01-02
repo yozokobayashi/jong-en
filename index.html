@@ -602,7 +602,6 @@ body.hintOn #msg{min-height:38px}   /* 牌の絵が入っても、卓が上下�
   padding:1px 6px;font-size:10px;font-weight:700;margin-left:4px}
 .histRow.yakuman .histBadge{background:#c0392b;color:#fff}
 .histDate{font-size:10px;color:#5f6f66;margin-top:3px;font-family:var(--f-mono)}
-#yakuBox .btn,#glossBox .btn,#ruleBox .btn{margin:10px 14px 14px}
 
 /* ---------- ページ内ダイアログ ---------- */
 #nameOverlay,#noticeOverlay{position:fixed;inset:0;z-index:70;background:rgba(6,10,8,.88);
@@ -4445,6 +4444,7 @@ async function showFinalOverlay(){
     return;
   }
   if(which==='ovMenu'){
+    const ss=SESSION;
     MENU.open(false);
     // メニューを閉じたら新しい対局を始める
     await new Promise(res=>{
@@ -4453,6 +4453,7 @@ async function showFinalOverlay(){
         if(ov.classList.contains('hidden')){clearInterval(tick);res();}
       },150);
     });
+    if(ss!==SESSION)return;   // 「最初から」「タイトルに戻る」で閉じたときは、そちらに任せる
   }
   gameLoop();
 }
@@ -4833,6 +4834,7 @@ const CLIENT={
     this.active=false;
     try{NET.send({t:'bye'});}catch(e){}
     NET.close();
+    MENU.close();          // ヘルプを読んでいる間に部屋が閉じても、対局中のメニューをタイトルに残さない
     document.body.classList.remove('clientMode');
     document.getElementById('lobbyOverlay').classList.add('hidden');
     document.getElementById('overlay').classList.add('hidden');

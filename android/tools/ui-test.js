@@ -211,6 +211,13 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
    E('menuYaku').click();E('tabSet').click();if(E('paneSet').classList.contains('hidden')||document.querySelector('.helpPage:not(.hidden)'))bad.push('設定へ');
    E('tabHelp').click();E('menuRule').click();E('menuResume').click();if(!E('menuOverlay').classList.contains('hidden')||document.querySelector('.helpPage:not(.hidden)'))bad.push('閉じる');E('tabSet').click();return bad;});
   assert(!bad.length,width+'x'+height+' '+bad.join(' / '));}
+ // 終局の「設定を変えて対局」: 続ければ1局、最初からでも1局、タイトルへ戻れば始めない
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],E=id=>document.getElementById(id),w=ms=>new Promise(f=>setTimeout(f,ms)),f=gameLoop,st=E('startScreen');let n=0;gameLoop=()=>{n++;};
+  for(const id of ['menuResume','menuRestart','menuTitle']){n=0;st.classList.add('hidden');deal();showFinalOverlay();await w(30);E('ovMenu').click();await w(60);E('tabHelp').click();E('menuRule').click();await w(200);E('menuBack').click();E(id).click();await w(400);r.push(n,st.classList.contains('hidden'));}
+  gameLoop=f;return r;}),[1,true,1,true,0,false]);
+ // 参加者がページを読んでいる間に部屋が閉じたら、メニューも閉じる
+ assert.deepEqual(await p.evaluate(()=>{const E=id=>document.getElementById(id),h=i=>E(i).classList.contains('hidden');NET.mode='client';document.body.classList.add('clientMode');E('startScreen').classList.add('hidden');MENU.open(false);E('menuRule').click();
+  CLIENT.onMsg({t:'hostgone'});const r=[h('menuOverlay'),h('ruleOverlay'),h('startScreen')];E('noticeOk').click();return r;}),[true,true,false]);
  ok('メニューとヘルプのページ');
  // 参加者
  p=await open();

@@ -24,10 +24,10 @@
   var CLOSERS=[
     ['noticeOverlay',function(){var c=el('noticeCancel');return c&&c.style.display!=='none'?'noticeCancel':'noticeOk';}],
     ['nameOverlay','nameCancel'],['personaOverlay','pClose'],
-    ['joinOverlay','joinCancel'],['lobbyOverlay','lobbyCancel'],
     ['yakuOverlay','menuBack'],['glossOverlay','menuBack'],['histOverlay','menuBack'],
     ['ruleOverlay','menuBack'],['statOverlay','menuBack'],['proOverlay','menuBack'],
-    ['menuOverlay','menuResume']
+    ['menuOverlay','menuResume'],
+    ['joinOverlay','joinCancel'],['lobbyOverlay','lobbyCancel']   // メニューより下に出る
   ];
   window.__appBack=function(){
     for(var i=0;i<CLOSERS.length;i++){
