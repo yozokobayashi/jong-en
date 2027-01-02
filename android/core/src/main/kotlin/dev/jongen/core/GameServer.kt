@@ -7,6 +7,8 @@ import java.io.IOException
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.Timer
+import kotlin.concurrent.timer
 
 /** 部屋の状態。[listed] は部屋の一覧に載せている間（対局が始まると外れる）。 */
 data class RoomState(val open: Boolean, val listed: Boolean)
@@ -26,6 +28,7 @@ class GameServer(
     private val lan: () -> List<LanAddress> = Lan::addresses,
     private val guestLimits: WsLimits =
         WsLimits(maxMessage = 8 * 1024, queue = 512, idleMs = 45_000, pingMs = 15_000, maxPerSecond = 40),
+    private val beatMs: Long = 10_000,
     /** `/app/…` を受けるアプリ側。知らない道なら null。 */
     private val appRoute: (path: String, query: Map<String, String>) -> String? = { _, _ -> null },
     /** 状態が変わった順に呼ぶ（鍵を持ったまま呼ぶので、すぐ戻ること）。 */
@@ -37,6 +40,11 @@ class GameServer(
     private inner class Room(val host: WsConnection, val server: HttpServer, val responder: DiscoveryResponder?) {
         val guests = LinkedHashMap<Int, Guest>()
         val rejects = HashMap<InetAddress, Int>()
+
+        /** 参加者のページは WebSocket の ping を見られない。黙って切れたことに気づけるよう、文字でも送る。 */
+        val beat: Timer = timer("room-beat", daemon = true, initialDelay = beatMs, period = beatMs) {
+            synchronized(lock) { for (g in guests.values) if (g.stage == Stage.MEMBER) g.conn.send("""{"t":"hb"}""") }
+        }
     }
 
     private val lock = Any()
@@ -170,6 +178,7 @@ class GameServer(
     private fun endRoom() {
         val r = room ?: return
         room = null
+        r.beat.cancel()
         r.server.stopAccepting()
         r.responder?.close()
         for (g in r.guests.values) {

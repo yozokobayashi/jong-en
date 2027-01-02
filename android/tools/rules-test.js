@@ -13,7 +13,7 @@ vm.runInContext(src + `
 ;render=()=>{};setMsg=()=>{};setMsgTemp=()=>{};
 showWinOverlay=async()=>{};showRyuukyokuOverlay=async(t,tr,n)=>{API.nagashi=n;};showAbortiveOverlay=async()=>{};
 var API={G,RULES,UI,SAVE,evaluateWin,basePoints,limitName,newGame,playHand,handleRyuukyoku,advanceRound,ranking,
-  kindOf,redsOf,akaOf,takeTile,withRed,validateTurnAction,startHand,isFuriten,furitenReason,notePassed,canRonOn,isTenpai,resolveCalls,setSeats:s=>{SEATS=s;},setLen:n=>{GAME_LENGTH=n;}};`, ctx);
+  kindOf,redsOf,akaOf,takeTile,withRed,validateTurnAction,startHand,isFuriten,furitenReason,notePassed,canRonOn,isTenpai,resolveCalls,PREFS,waitsOf,chiOptions,cpuDecide,cpuWantsChi,cpuLevel,bestDiscard,turnOptions,handleWin,setRule:(k,v)=>PREFS.setRule(k,v,true),setSeats:s=>{SEATS=s;},setLen:n=>{GAME_LENGTH=n;}};`, ctx);
 const A = ctx.API, G = A.G;
 const ok = m => console.log('ok  ' + m);
 
@@ -211,11 +211,49 @@ const discard = (p, s) => { for (const k of T(s)) { p.cut.push(k); p.disc.push({
     ok('鳴きなし');
   }
 
+  // 0.6.2 の総点検で直したもの
+  {
+    const P = (hand, melds = [], ai = { yaku: 'normal', risk: 'normal', whim: 0 }) => {
+      A.newGame(); A.startHand(); G.dealer = 0; G.doraInds = [30]; G.doraRed = [false];
+      return Object.assign(G.players[1], { hand: T(hand), red: [], melds, ai });
+    };
+    A.PREFS.rules = Object.assign({}, A.RULES);
+    // ルールは局の途中で変わらない
+    let p = P('23467m678p55s', [M('pon', '222s')]);
+    const was = A.RULES.kuitan; A.setRule('kuitan', false);
+    assert(A.canRonOn(p, T('5m')[0], false));
+    await A.handleWin(1, 0, T('5m')[0], false, false, false, false, false, false);
+    assert.equal(A.RULES.kuitan, was); A.startHand(); assert.equal(A.RULES.kuitan, false);
+    A.setRule('kuitan', was); A.startHand();
+    // 暗槓で使い切った牌だけを待つ形は聴牌でない
+    assert.deepEqual(A.waitsOf(T('12m456p789s55z'), [M('ankan', '3333m')]), []);
+    assert(!A.isTenpai(T('12m456p789s55z'), [M('ankan', '3333m')]) && A.isTenpai(T('12m456p789s55z'), [M('ankan', '4444m')]));
+    // 役の無い聴牌へはチーしない。役があればする
+    p = P('112m24666699p789s'); assert.equal(A.cpuWantsChi(p, T('3p')[0], 0), null);
+    p = P('234m24p67855s', [M('pon', '222s')]); assert(A.cpuWantsChi(p, T('3p')[0], 0));
+    A.RULES.kuitan = false; assert.equal(A.cpuWantsChi(p, T('3p')[0], 0), null); A.RULES.kuitan = was;
+    // 手を崩す槓はしない
+    const act = (q, d) => A.cpuDecide(q, T(d)[0], false, false).type;
+    assert.equal(act(P('22224m88p5s', [M('pon', '555z'), M('chi', '789s')]), '5s'), 'discard');
+    assert.equal(act(P('24p678s', [M('pon', '777s'), M('pon', '555z'), M('chi', '123m')]), '6s'), 'discard');
+    assert.equal(act(P('2222m456p8899s', [M('pon', '555z')].slice(0, 0)), '2m'), 'ankan');
+    // 軽率はリーチに降りない。ふつうは降りる
+    const cut = risk => { const q = P('147m456p258s12347z', [], { yaku: 'normal', risk, whim: 0 }); G.players[2].riichi = true; G.players[2].cut = T('5p'); G.players[2].disc = [{ k: T('5p')[0] }]; return A.bestDiscard(q).k; };
+    assert.equal(cut('normal'), T('5p')[0]); assert.notEqual(cut('bold'), T('5p')[0]);
+    // 喰い替えで切る牌が無くなるチーは選べない
+    p = P('3455m', [M('pon', '555z'), M('pon', '666z'), M('pon', '777z')]);
+    assert.deepEqual(A.chiOptions(p, T('2m')[0]), []);
+    // 代打の強さは標準
+    A.UI.cpuLevel = 'hard'; assert.equal(A.cpuLevel(1), 'hard'); G.players[1].sub = true; assert.equal(A.cpuLevel(1), 'normal'); A.UI.cpuLevel = 'normal';
+    ok('ルールの切り替え・使い切った待ち・CPU の鳴きと槓');
+  }
+
   // CPU 4 人で通す。毎手番、牌が各種 4 枚・点棒の合計が 10 万点であること
   const games = +process.argv[2] || 40;
   let turns = 0, hands = 0, fail = null;
   const st = { win: 0, tsumo: 0, draw: 0, abort: 0, riichi: 0, open: 0, pt: 0 };
   A.SAVE.write = turn => {
+    if (turn.next) return;                 // 和了・流局を精算した後の保存。和了牌が河と手の両方にある
     turns++;
     const c = new Array(34).fill(0), add = k => c[k]++;
     let red = [0, 0, 0];

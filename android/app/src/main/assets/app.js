@@ -26,7 +26,7 @@
     ['nameOverlay','nameCancel'],['personaOverlay','pClose'],
     ['yakuOverlay','menuBack'],['glossOverlay','menuBack'],['histOverlay','menuBack'],
     ['ruleOverlay','menuBack'],['statOverlay','menuBack'],['proOverlay','menuBack'],
-    ['menuOverlay','menuResume'],
+    ['menuOverlay',function(){return el('menuOverlay').classList.contains('again')?'menuAgainBack':'menuResume';}],
     ['joinOverlay','joinCancel'],['lobbyOverlay','lobbyCancel']   // メニューより下に出る
   ];
   window.__appBack=function(){

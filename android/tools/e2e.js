@@ -212,7 +212,7 @@ const until = async (what, f) => {
   const rule = old => guest.evaluate(old => {
     if (old) CLIENT.table = null;
     document.getElementById('menuRule').click();
-    const s = document.getElementById('ruleOverlay').innerText; document.getElementById('ruleOverlay').classList.add('hidden');
+    const s = document.getElementById('ruleOverlay').innerText; MENU.close();
     return [/赤ドラ: あり/.test(s), /赤ドラ: なし/.test(s), /表示できません/.test(s)];
   }, old);
   await until('切った後は案内が消える', async () => !/あなたの番/.test(await guest.innerText('#msg')));
@@ -247,10 +247,30 @@ const until = async (what, f) => {
     NET.askCall(SEATS.indexOf('remote'), { opts, kind: 5, from: 0, chis: [], chankan: false }),
     new Promise(r => setTimeout(r, 1500, '聞いている')),
   ]), opts);
-  assert.equal(await ask(['ポン']), null);
+  assert.deepEqual(await ask(['ポン']), { type: 'pass' });   // null は「答えられなかった」
   assert.equal(await ask(['ロン', 'ポン']), '聞いている');
   await guest.evaluate(() => { if (AUTO.call) AUTO.call(); });
   step('参加者の鳴きなし');
+
+  // 代打: 卓は届き続け、押せば席に戻る。読み直しても同じ席へ戻る
+  const who = () => host.evaluate(() => { const s = SEATS.indexOf('remote'); return [s, s > 0 ? G.players[s].name : '']; });
+  const was = await who();
+  await host.evaluate(s => { for (const e of NET.pend.values()) clearTimeout(e.timer); NET.pend.clear(); NET.onTimeout(s); }, was[0]);
+  await until('席に戻るボタン', () => guest.evaluate(() => !!document.getElementById('backBtn')));
+  assert.equal((await who())[0], -1);
+  await host.evaluate(() => { G.players[0].score += 100; NET.pushStates(); });
+  await until('代打中も卓が届く', async () => guest.evaluate(s => CLIENT.lastState.players[0].score === s, await host.evaluate(() => G.players[0].score)));
+  await guest.click('#backBtn');
+  await until('席に戻る', async () => JSON.stringify(await who()) === JSON.stringify(was));
+  await until('ボタンが消える', () => guest.evaluate(() => !document.getElementById('backBtn')));
+  await guest.reload();
+  await until('読み直して戻る', async () => JSON.stringify(await who()) === JSON.stringify(was) &&
+    await guest.evaluate(() => CLIENT.active && G.players.length === 4 && document.getElementById('startScreen').classList.contains('hidden')
+      && document.getElementById('lobbyOverlay').classList.contains('hidden')));
+  await guest.evaluate(() => NET.ws.close());               // 黙って切れた・つなぎ直し
+  await until('つなぎ直す', async () => JSON.stringify(await who()) === JSON.stringify(was) && await guest.evaluate(() => CLIENT.active && !!NET.ws && NET.ws.readyState === 1));
+  assert.equal(await host.evaluate(() => NET.clients.size), 1);
+  step('代打から戻る・読み直し・つなぎ直し');
 
   await host.evaluate(() => SND.voice('リーチ', 0));
   await until('読み上げ', () => log.includes('APP /app/say {t=リーチ'));

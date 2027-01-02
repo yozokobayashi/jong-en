@@ -33,9 +33,9 @@ class GameServerTest {
 
     @Before fun up() = start()
 
-    private fun start(limits: WsLimits = WsLimits(8 * 1024, 512, 45_000, 15_000, 40)) {
+    private fun start(limits: WsLimits = WsLimits(8 * 1024, 512, 45_000, 15_000, 40), beatMs: Long = 60_000) {
         server = GameServer(
-            guestLimits = limits,
+            guestLimits = limits, beatMs = beatMs,
             html = "<!DOCTYPE html><html><head><title>雀縁</title></head></html>".toByteArray(),
             appScript = "/*app*/", token = "tok", localPort = 0, lanPorts = 0..0, discoveryPort = udp,
             lan = { lan }, appRoute = { p, q -> if (p == "/app/say") "said " + q["t"] else null },
@@ -148,6 +148,13 @@ class GameServerTest {
             h.silent()                                    // 席に着いていない人の bye は要らない
         }
         assertTrue(guest().json().getString("reason").contains("何度も失敗"))
+    }
+
+    @Test fun `参加者だけに生存の知らせが届く`() {
+        server.close(); start(beatMs = 100)
+        val h = host(); val a = guest(); val waiting = guest(); join(h, a, "太郎")
+        repeat(2) { assertEquals("hb", a.json().getString("t")) }
+        waiting.silent(); h.silent()
     }
 
     @Test fun `ブラウザの参加者は部屋を作れない`() {

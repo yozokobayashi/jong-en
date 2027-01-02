@@ -1,0 +1,66 @@
+// 0.6.2 の総点検で直したものが戻っていないか（河・中断・音量・二度押し・消す前の確認・LAN の問いと代打）。
+//   node android/tools/fix-test.js
+const { chromium } = require('playwright'),assert=require('assert');const F='file://'+require('path').join(__dirname,'../../index.html');
+const ok=m=>console.log('ok  '+m);
+(async()=>{const b=await chromium.launch();const errs=[];
+const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{width:393,height:830},hasTouch:true},o));const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));
+ await p.goto(F);await p.evaluate(()=>{document.getElementById('startScreen').classList.add('hidden');window.__vib=[];navigator.vibrate=x=>{__vib.push([].concat(x).join());return true;};
+  window.run=()=>document.getAnimations().filter(a=>!(a instanceof CSSAnimation)&&!(a instanceof CSSTransition)&&a.playState==='running').map(a=>a.effect.target);
+  window.deal=()=>{newGame();G.dealer=0;startHand();MOTION.reset();render();};
+  window.draw=s=>{const p=G.players[s],t=G.wall.shift();p.drawn=gainTile(p,t);p.drawnRed=t>33;G.turn=s;render();};
+  window.cut=(s,k)=>{const p=G.players[s];takeTile(p,k);p.cut.push(k);p.disc.push({k});p.drawn=null;render();};
+ });return p;};
+ let p;
+ // ---- 0.6.3 で直したもの ----
+ // 左右の河が、枚数が増えても中央の点数板にかからない
+ p=await open();
+ for(const [width,height] of [[393,852],[320,568],[360,740],[852,393],[720,780]]){await p.setViewportSize({width,height});
+  assert.deepEqual(await p.evaluate(()=>{deal();UI.motion=false;G.players.forEach((q,s)=>{q.disc=Array.from({length:22},(_,i)=>({k:i,riichiDecl:i===14}));if(s){q.hand=q.hand.slice(0,4);q.melds=[1,4,7].map(k=>({type:'pon',tiles:[k,k,k],base:k,from:0}));}});render();
+   const c=document.getElementById('center').getBoundingClientRect(),bad=[];for(const s of [0,1,2,3])for(const t of document.querySelectorAll('#rv'+s+' .tile')){const r=t.getBoundingClientRect();if(Math.min(r.right,c.right)-Math.max(r.left,c.left)>1&&Math.min(r.bottom,c.bottom)-Math.max(r.top,c.top)>1)bad.push(s);
+     for(const m of document.querySelectorAll('.oppMelds .tile')){const q=m.getBoundingClientRect();if(Math.min(r.right,q.right)-Math.max(r.left,q.left)>2&&Math.min(r.bottom,q.bottom)-Math.max(r.top,q.top)>2)bad.push('副露'+s);}}
+   return bad;}),[],width+'x'+height);}
+ ok('河が中央に隠れない');
+ // 結果を見ている間に落ちても、和了は残り次の局から。画面の局は進めない
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],f=showWinOverlay;showWinOverlay=async()=>{const d=SAVE.read();r.push(d.turn.next,d.turn.over,d.kyoku,d.players.map(p=>p.score).join(),G.kyoku,G.dealer);};
+  const win=async(len,ky)=>{deal();GAME_LENGTH=len;G.kyoku=ky;G.dealer=0;G.sticks=3;G.honba=1;const w=G.players[1];w.hand=[1,2,3,10,11,12,19,20,21,31,31,31,5];w.red=[];await handleWin(1,0,5,false,false,false,false,false,false);};
+  STAT.clear();await win(4,1);const pt=STAT.load().filter(e=>e.k==='deal').map(e=>e.pt);r.push(pt[0]===G.players[0].score-25000);
+  await win(4,4);showWinOverlay=async()=>{};
+  // 続きから: 終わっていれば順位表、途中なら次の局の頭
+  const g=showFinalOverlay,h=playHand,seen=[];showFinalOverlay=async()=>seen.push('final');playHand=async x=>{seen.push(x);G.over=true;};
+  await gameLoop(SAVE.read());await win(4,1).catch(()=>{});await gameLoop(SAVE.read());showFinalOverlay=g;playHand=h;showWinOverlay=f;SAVE.clear();
+  return [r.slice(0,7).join('|'),r[8],seen];}).then(x=>[/^true\|false\|2\|.*\|1\|0\|true$/.test(x[0])||x[0],x[1],x[2]]),[true,true,['final',null,'final']]);
+ ok('結果の途中で落ちたとき');
+ // 全体の音量0なら声も出さない
+ assert.deepEqual(await p.evaluate(()=>{const r=[],m=UI.volMaster;window.__nativeTTS=true;window.__ttsQueue=[];UI.volMaster=0;SND.voice('ロン',0);r.push(__ttsQueue.length);UI.volMaster=.5;UI.volVoice=.5;SND.voice('ロン',0);r.push(__ttsQueue[0].v);UI.volMaster=m;UI.volVoice=1;window.__nativeTTS=false;return r;}),[0,.25]);
+ // 続けて2回押しても、入れ替わったボタンは押さない。間を置けば押せる
+ await p.setViewportSize({width:393,height:852});
+ await p.evaluate(()=>{deal();window.n=[];clearActions();addBtn('A','',()=>{n.push('A');clearActions();addBtn('B','',()=>n.push('B'));});});
+ const box=await p.locator('#actions button').boundingBox();const at=[box.x+box.width/2,box.y+box.height/2];
+ await p.touchscreen.tap(...at);await p.touchscreen.tap(...at);assert.deepEqual(await p.evaluate(()=>n),['A']);await p.waitForTimeout(450);await p.touchscreen.tap(...at);assert.deepEqual(await p.evaluate(()=>n),['A','B']);
+ ok('音量0の声・二度押し');
+ // 消す前に確かめる
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],E=id=>document.getElementById(id),w=()=>new Promise(f=>setTimeout(f,20)),g=gameLoop;let n=0;gameLoop=()=>{n++;};clearActions();deal();G.over=false;SAVE.write({cur:0,needDraw:true});
+  E('startBtn').click();await w();r.push(n,!!SAVE.read());E('noticeCancel').click();await w();r.push(n,!!SAVE.read());E('startBtn').click();await w();E('noticeOk').click();await w();r.push(n,!!SAVE.read());
+  SAVE.write({cur:0,needDraw:true});MENU.open(false);E('menuRestart').click();await w();E('noticeCancel').click();await w();r.push(n,E('menuOverlay').classList.contains('hidden'));E('menuRestart').click();await w();E('noticeOk').click();await w();r.push(n,!!SAVE.read());
+  STAT.add({t:'draw'});E('statClear').click();await w();r.push(STAT.load().length>0);E('noticeOk').click();await w();r.push(STAT.load().length);gameLoop=g;return r;}),[0,true,0,true,1,false,1,false,2,false,true,0]);
+ // 終局のメニューを始めずに閉じたら順位表へ
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],E=id=>document.getElementById(id),w=ms=>new Promise(f=>setTimeout(f,ms)),g=gameLoop;let n=0;gameLoop=()=>{n++;};deal();G.over=true;showFinalOverlay();await w(20);E('ovMenu').click();await w(50);r.push(E('menuResume').textContent,E('againRow').offsetHeight>0);E('againHanchan').click();r.push(GAME_LENGTH);E('menuAgainBack').click();await w(250);r.push(n,!E('overlay').classList.contains('hidden'));E('ovBtn').click();await w(20);r.push(n);GAME_LENGTH=PREFS.len=4;gameLoop=g;return r;}),['この設定で対局開始',true,8,0,true,1]);
+ ok('消す前の確認・終局のメニュー');
+ // チーの「やめる」は元の問いへ / 答えられなかった席のロン / LAN の終局で一人の対局を消さない / 抜けた人の名前
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],w=()=>new Promise(f=>setTimeout(f,20)),b=x=>[...document.querySelectorAll('#actions button')].find(e=>e.textContent===x);deal();cut(3,G.players[3].hand[0]);
+  humanCall(['ロン','チー'],12,3,[[10,11],[13,14]]).then(v=>r.push(v.type));await w();b('チー').click();await w();b('やめる').click();await w();b('ロン').click();await w();
+  const ask=NET.askCall;NET.askCall=async()=>null;const a=o=>({ctl:'remote',seat:1,opts:o,chis:[]});r.push(JSON.stringify(await askCallOf(a(['ロン','ポン']),1,0)),await askCallOf(a(['ポン']),1,0));NET.askCall=async()=>({type:'pass'});r.push(await askCallOf(a(['ロン']),1,0));NET.askCall=ask;
+  SAVE.write({cur:0,needDraw:true});const old=SAVE.read().ts;const g=showFinalOverlay,h=playHand,d=showDiceRoll;showFinalOverlay=async()=>{};showDiceRoll=async()=>{};playHand=async()=>{G.over=true;};NET.mode='host';NET.hostName='親';NET.started=true;
+  NET.clients.set(1,{name:'子',seat:1,key:'k'});SEATNAMES=['親','子','去った人',null];SEATS=['local','cpu','cpu','cpu'];await gameLoop();r.push(SAVE.read()&&SAVE.read().ts===old,G.players[1].name,SEATS[1],/去った/.test(G.players[2].name));
+  showFinalOverlay=g;playHand=h;showDiceRoll=d;NET.close();SAVE.clear();return r;}),['ron','{"type":"ron"}',null,null,true,'子','remote',false]);
+ // 参加者: やり直しで古い問いを残さない / 触っていたら1手だけ任せる / 触らなければ自動へ / 仕込みを通さない / 部屋を作れないときロビーを閉じる
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],w=ms=>new Promise(f=>setTimeout(f,ms)),E=id=>document.getElementById(id),sent=[];NET.mode='client';const s=NET.send;NET.send=o=>sent.push(o);deal();cut(1,G.players[1].hand[0]);const roll=showDiceRoll;showDiceRoll=async()=>{};
+  const ask=sec=>CLIENT.onMsg({t:'ask',kind:'call',token:1,sec,payload:{opts:['ポン'],kind:5,from:(CLIENT.mySeat+1)%4,chis:[],chankan:false}});
+  ask(70);r.push(E('actions').children.length);CLIENT.onMsg({t:'dice',dice:[1,2],cap:''});r.push(E('actions').children.length);ask(70);r.push(E('actions').children.length);await w(10);
+  UI.autoTimeout=0;sent.length=0;ask(.6);IDLE.kick();await w(1000);r.push(sent.length>0,UI.autoPlay);ask(.6);await w(1000);r.push(UI.autoPlay);setAutoPlay(false);UI.autoTimeout=30;
+  const c=cleanHtml('<h2 class="aka" onclick="x">流局</h2><meta http-equiv="refresh" content="0;url=http://x"><div class="tile" data-k="3" style="a">x</div><a href="//x">y</a>');r.push(c);
+  CLIENT.exit();NET.send=s;showDiceRoll=roll;NET.mode='host';E('lobbyOverlay').classList.remove('hidden');NET.onHostMsg({t:'reject',reason:'だめ'});r.push(E('lobbyOverlay').classList.contains('hidden'),E('noticeText').textContent);return r;}),
+  [2,0,2,true,false,true,'<h2 class="aka">流局</h2><div class="tile" data-k="3">x</div>',true,'だめ']);
+ ok('LAN の問いと代打');
+ assert.deepEqual(errs,[]);await b.close();
+})().catch(e=>{console.error(e);process.exit(1);});

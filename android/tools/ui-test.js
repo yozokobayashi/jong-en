@@ -166,14 +166,14 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   SND.play=function(n){log.push(n);return f.call(this,n);};document.getElementById('menuTitle').click();SND.play=f;st.classList.toggle('hidden',hid);G.players.forEach((p,i)=>p.riichi=keep[i]);return log;}),['title']);
  ok('曲の切り替え');
  // 鳴きの問い: 先に出た一時メッセージの時計で消えず、割り込みの後も戻り、答えたら消える
- assert.deepEqual(await p.evaluate(async()=>{const r=[],w=ms=>new Promise(f=>setTimeout(f,ms)),msg=()=>document.getElementById('msg').textContent.replace(/^.*(に鳴きますか|組み合わせ|割り込み).*$/,'$1'),old=MSG_TEMP_MS,mode=NET.mode,disc=G.players[1].disc;
+ assert.deepEqual(await p.evaluate(async()=>{const r=[],w=ms=>new Promise(f=>setTimeout(f,ms)),msg=()=>document.getElementById('msg').textContent.replace(/^.*(を鳴きますか|組み合わせ|割り込み).*$/,'$1'),old=MSG_TEMP_MS,mode=NET.mode,disc=G.players[1].disc;
   const press=s=>[...document.querySelectorAll('#actions .abtn')].find(b=>b.textContent===s).click();
   MSG_TEMP_MS=120;G.players[1].disc=[{k:2}];UI.noCall=false;setMsgTemp('南2局 開始');const a=humanCallPrompt(['チー'],2,1);r.push(msg());await w(250);r.push(msg());
   setMsgTemp('割り込み');r.push(msg());await w(250);r.push(msg());press('チー');r.push(await a,msg());
   setMsgTemp('割り込み');const c=humanChiSelect([[1,3],[3,4]],2);await w(250);r.push(msg());press('やめる');r.push(await c,msg());
   const b=humanCallPrompt(['チー'],2,1).catch(()=>'中断');abortAllInputs();clearActions();setMsg('');r.push(await b,msg());
   NET.mode='client';const d=humanCallPrompt(['チー'],2,1);MSG_TEMP_MS=old;press('スルー');r.push(await d,msg());NET.mode=mode;G.players[1].disc=disc;render();return r;}),
-  ['に鳴きますか','に鳴きますか','割り込み','に鳴きますか','チー','','組み合わせ',null,'','中断','',null,'']);
+  ['を鳴きますか','を鳴きますか','割り込み','を鳴きますか','チー','','組み合わせ',null,'','中断','',null,'']);
  // 代打された参加者には、答えられない問いを残さない。ほかの席の代打なら問いへ戻す
  assert.deepEqual(await p.evaluate(async()=>{const r=[],w=ms=>new Promise(f=>setTimeout(f,ms)),msg=()=>document.getElementById('msg').textContent,n=()=>document.querySelectorAll('#actions .abtn').length,st=window.setTimeout,disc=G.players[1].disc;
   NET.mode='client';G.players[1].disc=[{k:2}];window.setTimeout=(f,ms)=>st(f,ms===4000?100:ms);
@@ -213,7 +213,7 @@ const open=async(o={})=>{const c=await b.newContext(Object.assign({viewport:{wid
   assert(!bad.length,width+'x'+height+' '+bad.join(' / '));}
  // 終局の「設定を変えて対局」: 続ければ1局、最初からでも1局、タイトルへ戻れば始めない
  assert.deepEqual(await p.evaluate(async()=>{const r=[],E=id=>document.getElementById(id),w=ms=>new Promise(f=>setTimeout(f,ms)),f=gameLoop,st=E('startScreen');let n=0;gameLoop=()=>{n++;};
-  for(const id of ['menuResume','menuRestart','menuTitle']){n=0;st.classList.add('hidden');deal();showFinalOverlay();await w(30);E('ovMenu').click();await w(60);E('tabHelp').click();E('menuRule').click();await w(200);E('menuBack').click();E(id).click();await w(400);r.push(n,st.classList.contains('hidden'));}
+  for(const id of ['menuResume','menuRestart','menuTitle']){n=0;st.classList.add('hidden');deal();G.over=true;showFinalOverlay();await w(30);E('ovMenu').click();await w(60);E('tabHelp').click();E('menuRule').click();await w(200);E('menuBack').click();E(id).click();await w(400);r.push(n,st.classList.contains('hidden'));}
   gameLoop=f;return r;}),[1,true,1,true,0,false]);
  // 参加者がページを読んでいる間に部屋が閉じたら、メニューも閉じる
  assert.deepEqual(await p.evaluate(()=>{const E=id=>document.getElementById(id),h=i=>E(i).classList.contains('hidden');NET.mode='client';document.body.classList.add('clientMode');E('startScreen').classList.add('hidden');MENU.open(false);E('menuRule').click();
