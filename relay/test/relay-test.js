@@ -134,8 +134,11 @@ let ipN = 1;
       await sleep(5200); assert.equal(await mine(), undefined);                      // 載せっぱなしは期限で消える
       k.say({ t: 'info', started: false, len: 8, free: 3, word: 1, again: 1 }); await sleep(200); assert.ok(await mine());
       k.say({ t: 'end' }); await sleep(300); assert.equal(await mine(), undefined);
+      const f = await host(); for (let i = 0; i < 12; i++) f.say({ t: 'info', started: false, len: 4, free: 1 + i % 3, word: 2 }); f.say({ t: 'end' });
+      await f.get('hostgone'); await sleep(400); assert.ok(!(await board()).some(x => x.no === f.i.room));   // 続けざまに変えてすぐ閉じても、残らない
       const hs = []; for (let i = 0; i < 4; i++) { const g = await host({ ip: `2001:db8:5:${i}00::1` }); g.say({ t: 'info', started: false, len: 4, free: 3, word: 0 }); hs.push(g); await sleep(80); }
-      await hs[3].get('unlisted'); for (const g of hs) g.say({ t: 'end' });                     // 1 つの契約から載せられるのは 3 件
+      await hs[3].get('unlisted'); hs[0].say({ t: 'end' }); await sleep(300); hs[3].say({ t: 'info', started: false, len: 4, free: 3, word: 0 }); await sleep(300);
+      assert.ok((await board()).some(x => x.no === hs[3].i.room)); for (const g of hs) g.say({ t: 'end' });                     // 1 つの契約から載せられるのは 3 件
       const bad = await fetch(`http://127.0.0.1:${relay.port}/board`); assert.equal(bad.status, 403);
     },
   };

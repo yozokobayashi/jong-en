@@ -161,7 +161,7 @@ export class Room extends DurableObject {
       await this.ctx.storage.deleteAll();
       await this.ctx.storage.deleteAlarm();
     } catch (e) { this.room = r; throw e; }     // 消し残しを「もう無い部屋」と思わない
-    if (r.listed) try { await this.board().del(r.no); } catch (e) { /* 期限で消える */ }
+    if (r.listed) await this.post(r.no);
   }
 
   /* ホストがいるか。閉じた知らせが来ないまま消えることもあるので、何かを処理するたびに状態で見る */
@@ -250,7 +250,8 @@ export class Room extends DurableObject {
     if (m.t === 'info') {
       const int = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
       const i = { len: m.len === 8 ? 8 : 4, free: int(m.free, 0, 3, 0), word: int(m.word, 0, WORDS - 1, -1) };
-      if (JSON.stringify([i, !!m.started]) === JSON.stringify([r.info, r.started]) && !m.again) return;
+      const retry = i.word >= 0 && i.free > 0 && !m.started && !r.listed;      // 掲示板がいっぱいで断られた後、同じ言葉で選び直した
+      if (!retry && JSON.stringify([i, !!m.started]) === JSON.stringify([r.info, r.started]) && !m.again) return;
       if (++r.infos > MAX_INFO) {                            // 書き込みの枠（全体で 1 日 10 万行）を 1 部屋で使わせない。切らずに、掲示板から下ろして「始まった」だけを受ける
         i.word = -1;
         if (r.listed || m.word >= 0) this.send(w, { t: 'unlisted', why: 'worn' });
@@ -308,18 +309,29 @@ export class Room extends DurableObject {
   }
   async webSocketError(w) { await this.webSocketClose(w); }
 
-  /* 掲示板への載せ下ろし */
-  board() { return this.env.BOARD.getByName('board'); }
+  /* 掲示板への載せ下ろし。連絡は 1 つずつで、待つ間に変わったら最後の状態だけを送る。
+     並べて送ると「載せる」が「下ろす」を追い越し、終わった部屋が残った（本番で確認）。e が無ければ下ろす。返事は、最後の状態が通ったか */
+  post(no, e, ip) {
+    this.want = { no, e, ip };
+    return this.posting ||= (async () => {
+      let ok = true;
+      while (this.want) {
+        const x = this.want, b = this.env.BOARD.getByName('board');
+        this.want = null;
+        try { ok = x.e ? await b.put(x.e, x.ip) : (await b.del(x.no), true); } catch (e) { ok = true; }   // 掲示板が止まっていても、対局は続ける
+      }
+      this.posting = null;
+      return ok;
+    })();
+  }
   async list(fresh) {
     const r = this.room, i = r.info, h = this.host();
     const on = !!(i && i.word >= 0 && i.free > 0 && !r.started && !r.away && h && this.env.BOARD_OFF !== '1');
     if (!on && !r.listed) return;
     const was = !!r.listed;
     r.listed = on;
-    try {
-      if (on) { if ((fresh || !was) && !await this.board().put({ no: r.no, len: i.len, free: i.free, word: i.word }, h[1].ip)) { r.listed = false; this.send(h[0], { t: 'unlisted' }); } }
-      else await this.board().del(r.no);
-    } catch (e) { /* 掲示板が止まっていても、対局は続ける */ }
+    if (!on) await this.post(r.no);
+    else if ((fresh || !was) && !await this.post(r.no, { no: r.no, len: i.len, free: i.free, word: i.word }, h[1].ip) && r.listed) { r.listed = false; this.send(h[0], { t: 'unlisted' }); }
     if (was !== r.listed && !fresh) await this.save();          // fresh のときは呼んだ側がまとめて保存する
   }
 }
