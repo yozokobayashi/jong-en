@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const V = 1;                      // 通信の約束の番号。項目を足すだけなら上げない
-const MAX_CONN = 10, PER_IP = 6, MAX_IN = 3, WORDS = 6, MAX_INFO = 120, MAX_MSG = 60000;
+const MAX_CONN = 10, PER_IP = 6, MAX_IN = 3, WORDS = 6, MAX_INFO = 60, MAX_MSG = 60000;
 const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
 const limits = env => ({
   away: num(env.AWAY_MS, 180e3),     // ホストが戻るのを待つ
@@ -26,7 +26,9 @@ function ipKey(req) {
   const ip = req.headers.get('CF-Connecting-IP') || 'local';
   if (!ip.includes(':')) return ip;
   const [h, t = ''] = ip.split('::'), a = h ? h.split(':') : [], b = t ? t.split(':') : [];
-  return [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b].slice(0, 4).join(':');   // IPv6 は /64
+  const g = [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b].slice(0, 4);
+  g[3] = (parseInt(g[3], 16) >> 8 || 0).toString(16);          // IPv6 は /56。1 つの家に配られる範囲をまとめて数える
+  return g.join(':');
 }
 const allowed = async (limiter, key) => !limiter || (await limiter.limit({ key })).success;
 const newRoom = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000);
@@ -192,7 +194,12 @@ export class Room extends DurableObject {
     const a = w.deserializeAttachment() || {};
     if (!this.room || a.role === 'gone') { try { w.close(1000, 'end'); } catch (e) { /* 済み */ } return; }
     const isHost = a.role === 'host';
-    if (typeof text !== 'string' || text.length > (isHost ? 262144 : 4096) || (isHost ? this.tooFast(w, 200, 6) : this.tooFast(w, 40, 2))) { this.drop(w, 'toomuch'); await this.check(); return; }
+    if (typeof text !== 'string' || text.length > (isHost ? 262144 : 4096) || (isHost ? this.tooFast(w, 200, 25) : this.tooFast(w, 40, 2))) {
+      this.drop(w, 'toomuch');
+      const h = await this.check();
+      if (h && !isHost && (a.role === 'in' || a.role === 'wait')) this.send(h[0], { t: 'c2h', from: a.id, data: { t: 'bye' } });   // ホストに幽霊の席を残さない
+      return;
+    }
     let m;
     try { m = JSON.parse(text); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
@@ -235,15 +242,20 @@ export class Room extends DurableObject {
   async fromHost(w, a, m) {
     const r = this.room;
     this.heard = Date.now();
-    a.n = (a.n || 0) + 1;
-    if (this.heard - a.at > 30e3) { a.at = this.heard; w.serializeAttachment(a); }       // 休止でメモリが消えても、最後に届いた時刻が残るように
+    const c = this.rate.get(w);
+    c.all = (c.all || 0) + 1;
+    if (this.heard - a.at > 30e3) { a.at = this.heard; a.n = (a.n || 0) + c.all; c.all = 0; w.serializeAttachment(a); }   // 休止でメモリが消えても、最後に届いた時刻と通数が残るように
     if (a.n > MAX_MSG) { this.drop(w, 'toomuch'); await this.check(); return; }
     if (m.t === 'end') return this.end('closed');
     if (m.t === 'info') {
       const int = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
       const i = { len: m.len === 8 ? 8 : 4, free: int(m.free, 0, 3, 0), word: int(m.word, 0, WORDS - 1, -1) };
       if (JSON.stringify([i, !!m.started]) === JSON.stringify([r.info, r.started]) && !m.again) return;
-      if (++r.infos > MAX_INFO) { this.drop(w, 'toomuch'); await this.check(); return; }   // 書き込みの枠（全体で 1 日 10 万行）を 1 部屋で使わせない
+      if (++r.infos > MAX_INFO) {                            // 書き込みの枠（全体で 1 日 10 万行）を 1 部屋で使わせない。切らずに、掲示板から下ろして「始まった」だけを受ける
+        i.word = -1;
+        if (r.listed) this.send(w, { t: 'unlisted' });
+        else if (r.started || !m.started) return;
+      }
       if (r.started && !m.started) r.idle = Date.now();
       r.info = i; r.started = !!m.started;
       await this.list(true);

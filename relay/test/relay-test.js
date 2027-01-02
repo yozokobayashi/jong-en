@@ -81,10 +81,12 @@ let ipN = 1;
     },
     async '知らせの出しすぎは止める'() {
       const h = await host(); let n = 0;
-      for (; n < 200 && h.readyState === 1; n++) { h.say({ t: 'info', started: false, len: 4, free: n % 2, word: -1 }); if (n % 40 === 39) await sleep(200); }
-      assert.equal((await h.get('reject')).code, 'toomuch'); assert.ok(n > 110 && n < 200, String(n));
+      for (; n < 130; n++) { h.say({ t: 'info', started: false, len: 4, free: 1 + n % 2, word: 0 }); if (n % 40 === 39) await sleep(200); }
+      await h.get('unlisted');                                                                 // 切らずに、掲示板から下ろすだけ
+      assert.ok(!(await board()).some(x => x.no === h.i.room)); assert.equal(h.readyState, 1);
+      h.say({ t: 'info', started: true, len: 4, free: 0, word: -1 }); const late = await enter(h, '甲'); late.close(); h.say({ t: 'end' });
       const g = await host(), a = await enter(g, '甲'); for (let i = 0; i < 60; i++) a.say({ t: 'back' });
-      assert.equal((await a.get('reject')).code, 'toomuch'); g.say({ t: 'end' });
+      assert.equal((await a.get('reject')).code, 'toomuch'); assert.equal((await g.get(m => m.data && m.data.t === 'bye')).from, a.id); g.say({ t: 'end' });
     },
     async 'ホストが切れて戻る'() {
       const h = await host(), a = await enter(h, '甲');
@@ -132,7 +134,7 @@ let ipN = 1;
       await sleep(5200); assert.equal(await mine(), undefined);                      // 載せっぱなしは期限で消える
       k.say({ t: 'info', started: false, len: 8, free: 3, word: 1, again: 1 }); await sleep(200); assert.ok(await mine());
       k.say({ t: 'end' }); await sleep(300); assert.equal(await mine(), undefined);
-      const hs = []; for (let i = 0; i < 4; i++) { const g = await host({ ip: `2001:db8:5:${i}::1` }); g.say({ t: 'info', started: false, len: 4, free: 3, word: 0 }); hs.push(g); await sleep(80); }
+      const hs = []; for (let i = 0; i < 4; i++) { const g = await host({ ip: `2001:db8:5:${i}00::1` }); g.say({ t: 'info', started: false, len: 4, free: 3, word: 0 }); hs.push(g); await sleep(80); }
       await hs[3].get('unlisted'); for (const g of hs) g.say({ t: 'end' });                     // 1 つの契約から載せられるのは 3 件
       const bad = await fetch(`http://127.0.0.1:${relay.port}/board`); assert.equal(bad.status, 403);
     },

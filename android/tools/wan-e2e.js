@@ -65,7 +65,8 @@ const until = async (what, f, ms = 20000) => {
   for (const p of [a, c]) await p.evaluate(() => { const f = CLIENT.onAsk; CLIENT.onAsk = function (m) { window.__asks.push(m); return f.call(this, m); };
     window.__tap = () => { if (AUTO.pass) AUTO.pass(); else if (AUTO.turn) AUTO.turn(); }; });
   await h.evaluate(() => { const f = NET.ask; window.__sent = 0; NET.ask = function (s, m) { window.__sent++; return f.call(this, s, m); }; });
-  await h.click('#lobbyStart');
+  // 開始の瞬間にホストの通信が黙って切れていて、「始まった」の知らせが消えても、参加者はロビーに取り残されない
+  await h.evaluate(() => { NET.ws.send = () => {}; document.getElementById('lobbyStart').click(); setTimeout(() => { NET.ws.close(); }, 800); });
   await until('対局の画面', async () => !await vis(a, 'startScreen') && !await vis(c, 'startScreen'));
   let auto = true, hostAuto = true;            // auto=false の間、甲は自分の番で手を止める（鳴きは見送る）
   (async () => { for (;;) { try { if (hostAuto) await h.evaluate(() => { if (AUTO.pass) AUTO.pass(); else if (AUTO.turn) AUTO.turn(); const o = document.getElementById('overlay'), n = document.querySelector('#resFoot button'); if (!o.classList.contains('hidden') && n) n.click(); });

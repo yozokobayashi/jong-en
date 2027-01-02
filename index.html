@@ -4798,9 +4798,9 @@ const WAN_WORDS=['だれでもどうぞ','初心者歓迎','のんびり','さ�
 const WAN={
   on:false,room:'',rid:'',key:'',           // on=この部屋は中継を通す(ホストも参加者も)
   q:[],last:new Map(),bytes:0,timer:null,ready:false,
-  seen:0,pinged:0,miss:0,tries:0,downAt:0,opened:0,live:new Set(),
+  seen:0,pinged:0,miss:0,tries:0,downAt:0,opened:0,live:new Set(),outs:new Set(),
   word:-1,said:'',listedAt:0,peeked:0,heard:0,
-  base(){return typeof window!=='undefined'&&typeof window.__relay==='string'&&/^wss?:\/\//.test(window.__relay)?window.__relay.replace(/\/$/,''):'';},
+  base(){return typeof window!=='undefined'&&typeof window.__relay==='string'&&/^(ws|http)s?:\/\//.test(window.__relay)?window.__relay.replace(/^http/,'ws').replace(/\/$/,''):'';},
   why(code){return ({none:'その番号の部屋は見つかりません。番号を確かめてください',kicked:'この部屋からは外されています',crowded:'満席です',
     busy:'何度も試したため、1分ほど待ってからもう一度お試しください',version:'アプリの版が違うためつながりません。新しい版に更新してください',
     limit:'対戦のサーバーが使えません。今日の上限に達したときは、朝9時ごろにまた使えます。同じWi-Fiの対戦と一人の対局は今も遊べます',
@@ -4812,7 +4812,7 @@ const WAN={
     const was=this.on;
     this.clear();
     Object.assign(this,{on:false,room:'',rid:'',key:'',ready:false,tries:0,downAt:0,word:-1,said:'',pinged:0,miss:0});
-    this.live.clear();
+    this.live.clear();this.outs.clear();
     document.body.classList.remove('wanHost');
     if(was)this.app(false);
   },
@@ -4829,7 +4829,8 @@ const WAN={
     else this.last.delete(o.to);
     this.q.push(s);this.bytes+=s.length;
     if(!this.ready){if(this.q.length>500||this.bytes>2e6)this.clear();return;}   // 長く切れていたら捨てる(戻ったときに今の卓を送り直す)
-    if(this.bytes>48000||document.hidden)this.flush();
+    if(this.bytes>48000)this.flush();
+    else if(document.hidden){if(!this.soon){this.soon=true;Promise.resolve().then(()=>{this.soon=false;this.flush();});}}   // 裏では時計が遅れるので待たない。同時に出たぶんだけまとめる
     else if(!this.timer)this.timer=setTimeout(()=>this.flush(),50);
   },
   flush(){
@@ -4846,7 +4847,7 @@ const WAN={
   info(){if(this.on&&!this.infoT)this.infoT=setTimeout(()=>{this.infoT=null;this.tell();},600);},
   tell(){
     if(!this.on||NET.mode!=='host'||!this.ready)return;
-    const o={t:'info',started:!!NET.started,len:GAME_LENGTH,free:Math.max(0,3-NET.clients.size),word:this.word},s=JSON.stringify(o);
+    const o={t:'info',started:!!NET.started,len:GAME_LENGTH,free:this.word>=0&&!NET.started?Math.max(0,3-NET.clients.size):0,word:this.word},s=JSON.stringify(o);
     if(s===this.said)return;
     this.said=s;if(this.word>=0)this.listedAt=Date.now();
     this.raw(o);
@@ -4886,6 +4887,7 @@ const WAN={
     if(!back){this.app(true);if(this.onReady)this.onReady();this.info();return;}
     this.downAt=0;
     this.live=new Set(m.here||[]);
+    for(const id of this.outs)if(this.live.has(id)){this.raw({t:'m',l:[{t:'kick',to:id}]});this.live.delete(id);}   // 外したことが、切れていて届いていなかった
     // 貯めていた問いは捨てて、残っている問いを今の持ち時間で出し直す
     this.q=this.q.filter(s=>!/^\{"t":"h2c","to":\d+,"data":\{"token":/.test(s));this.last.clear();
     this.flush();
@@ -4900,7 +4902,7 @@ const WAN={
   hostLost(){
     NET.ws=null;this.ready=false;
     if(!this.room){NET.onHostMsg({t:'reject',reason:this.why('net')});return;}
-    if(!this.downAt){this.downAt=Date.now();NET.holdAsks();setMsgTemp('通信が切れました。つなぎ直しています…',60000,true);}
+    if(!this.downAt){this.downAt=Date.now();NET.holdAsks();setMsgTemp('通信が切れました。つなぎ直しています…',195000,true);if(!NET.started)NET.pushLobby();}
     if(Date.now()-this.downAt>190000){this.giveUp();return;}
     const room=this.rid,d=Math.min(15000,500*2**this.tries++)+Math.random()*1000;
     setTimeout(()=>{if(this.on&&this.rid===room&&NET.mode==='host'&&!NET.ws)this.link();},d);
@@ -4914,7 +4916,7 @@ const WAN={
     if(lobby){NET.onHostMsg({t:'reject',reason:old?'しばらく始まらなかったため、部屋を閉じました':'部屋との通信が切れたため、部屋を閉じました'});return;}
     for(const id of ids)NET.dropClient(id);
     setMsg('');
-    showNotice('ほかの人との通信が戻りませんでした。このまま、CPUが代わって対局を続けられます。');
+    showNotice((old?'部屋の時間の上限(6時間)になりました。':'ほかの人との通信が戻りませんでした。')+'このまま、CPUが代わって対局を続けられます。');
   },
   /* 生きているかを5秒ごとに見る。裏では間引かれるので、返事の無い確認が2回続いてから切れたとみなす */
   tick(){
@@ -4984,7 +4986,7 @@ const NET={
     const id=m.from, d=m.data||{};
     if(d.t==='join'){
       const now=WAN.on&&this.clients.get(id);
-      if(now){this.toClient(id,{t:'joined',seat:now.seat,name:now.name,key:now.key,rid:WAN.rid});return;}   // 返事が届く前に通信が切れていた
+      if(now){this.toClient(id,{t:'joined',seat:now.seat,name:now.name,key:now.key,rid:WAN.rid});if(this.started){this.toClient(id,{t:'start'});this.pushStates();}return;}   // 返事が届く前に通信が切れていた
       const old=typeof d.key==='string'?this.keys.get(d.key):null;
       if(old){                                // 切れた人が戻ってきた
         for(const [oid,c] of [...this.clients])if(c.key===d.key){   // 前の接続がまだ残っている
@@ -5122,7 +5124,7 @@ const NET={
   kick(id){
     const c=this.clients.get(id);
     if(!c||!WAN.on)return;
-    this.keys.delete(c.key);
+    this.keys.delete(c.key);WAN.outs.add(id);
     this.send({t:'kick',to:id});
     this.dropClient(id);
   },
@@ -5305,7 +5307,7 @@ const CLIENT={
         break;
       case 'lobby':this.players=Array.isArray(m.players)?m.players.slice(0,4).map(n=>String(n).slice(0,40)):[];if(!this.active)showLobbyClient('ホストの開始を待っています…',this.players);break;
       case 'moved':this.exit('別の画面でこの席に戻りました');break;
-      case 'hostgone':this.exit('ホストが部屋を閉じました');break;
+      case 'hostgone':this.exit(m.why==='away'?'ホストの通信が戻らなかったため、部屋が閉じました':m.why==='old'?'時間の上限になったため、部屋が閉じました':'ホストが部屋を閉じました');break;
       case 'hist':{const e=SAFE.hist(m.e);if(e)HIST.add(e);break;}
       case 'notice':
         if(/^応答がないためCPUが代打しています/.test(m.text||''))this.tidy();   // 自分の席あて
@@ -5322,7 +5324,7 @@ const CLIENT={
         document.body.classList.add('clientMode');
         {const e=document.getElementById('menuRole');if(e)e.textContent='ゲストとして対局中';}
         break;
-      case 'state':if(SAFE.state(m))this.applyState(m);break;
+      case 'state':if(SAFE.state(m)){if(!this.active)this.onMsg({t:'start'});this.applyState(m);}break;   // 開始の知らせが、切れていて届いていないことがある
       case 'ask':
         document.getElementById('overlay').classList.add('hidden');   // 結果を読んだままでも、手番の卓を隠さない
         this.onAsk(m);break;
@@ -6254,7 +6256,7 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
   /* WANのロビー: 部屋番号・掲示板・外す */
   function renderWanLobby(names,info){
     document.getElementById('lobbyTitle').textContent='対局ロビー(ホスト)';
-    info.innerHTML=WAN.room?'部屋番号<b class="roomNo">'+WAN.show()+'</b>「部屋に参加」でこの番号を入れてもらいます<br><span class="dim">(タップで番号をコピー)</span>':'部屋を用意しています…';
+    info.innerHTML=WAN.downAt?'通信が切れました。<br>つなぎ直しています…':WAN.room?'部屋番号<b class="roomNo">'+WAN.show()+'</b>「部屋に参加」でこの番号を入れてもらいます<br><span class="dim">(タップで番号をコピー)</span>':'部屋を用意しています…';
     info.style.cursor='pointer';
     info.onclick=async()=>{
       if(!WAN.room)return;
@@ -6266,11 +6268,11 @@ if(typeof document!=='undefined'&&document.getElementById('startBtn')){
     row('1. '+names[0]);
     [...NET.clients].sort((a,b)=>a[1].seat-b[1].seat).forEach(([id,c],i)=>outBtn(row((i+2)+'. '+c.name,' withOut'),id,c.name));
     if(names.length<4)row('残りの席はCPUが入ります',' dim');
-    document.getElementById('lobbyStart').disabled=!WAN.room;
+    document.getElementById('lobbyStart').disabled=!WAN.room||!!WAN.downAt;
   }
   function outBtn(row,id,name){
     const b=document.createElement('button');b.className='outBtn';b.textContent='外す';
-    b.onclick=async()=>{if(await askConfirm(name+' さんを部屋から外します。この部屋には戻れなくなります。','外す')){NET.kick(id);if(!document.getElementById('kickOverlay').classList.contains('hidden'))openKick();}};
+    b.onclick=async()=>{if(await askConfirm(name+' さんを部屋から外します。同じ回線(Wi-Fiなど)からは、この部屋に入れなくなります。','外す')){NET.kick(id);if(!document.getElementById('kickOverlay').classList.contains('hidden'))openKick();}};
     row.appendChild(b);
   }
   const openKick=()=>{

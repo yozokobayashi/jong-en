@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
         app.onRoomOpened = null
         web?.let { frame.removeView(it); it.destroy() }
         web = null
+        app.onWan(false)           // WAN の部屋はページが持つので、画面と一緒に終わる
         super.onDestroy()
     }
 
